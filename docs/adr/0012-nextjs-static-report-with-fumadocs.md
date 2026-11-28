@@ -29,7 +29,7 @@ We will:
 
 1. Publish a **static export** (`output: 'export'`) of a **Next.js** application in `apps/web`, hosted as [ADR-0008](0008-aws-static-publication-and-local-emulator.md) describes. No server and no database exist at view time.
 2. Write the report in **MDX**, with **Fumadocs** as the content layer (navigation, table of contents, formulas).
-3. Keep the contract of ADR-0006: the report reads only the exported **Parquet snapshot** of the findings and of the aggregated marts, at build time. Statistics are computed in the Python pipeline.
+3. Keep the contract of ADR-0006: the report reads only the exported **Parquet snapshot** of the findings and of the aggregated marts, at build time. Statistics are computed in the Python pipeline. The snapshot is read with **hyparquet** (1.33.2, MIT, checked on 2026-11-28), which reads uncompressed and snappy files by default and needs `hyparquet-compressors` for other codecs.
 4. Keep the chart components and the data reading free of Fumadocs imports, so that the content layer can be replaced without rewriting them.
 5. Grow the later exploration app inside the same application. Its server, API and authentication get their own ADR.
 6. Choose the chart library in the phase 08 spec.

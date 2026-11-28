@@ -59,7 +59,7 @@ Change any of them before starting the task that uses it.
 - **No `dagster-aws`:** the pipeline talks to S3 with `boto3` in a small resource.
 - **Ruff rules** `E`, `F`, `I`, `B`, `UP`. **Pyright** mode `standard`.
 - **Run monitoring:** maximum runtime 300 s, poll interval 30 s.
-- **Parquet reader in the report:** `hyparquet`. It is a new dependency that no ADR names; add one sentence to ADR-0012 or write a short ADR before installing it.
+- **Parquet reader in the report:** `hyparquet`, recorded in [ADR-0012](../adr/0012-nextjs-static-report-with-fumadocs.md).
 
 ## Layout after the phase
 
