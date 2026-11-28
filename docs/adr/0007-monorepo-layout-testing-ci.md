@@ -3,6 +3,7 @@
 - **Status**: Accepted
 - **Date**: 2026-11-20
 - **Deciders**: Leo Oliveira (owner)
+- **Superseded in part by**: [ADR-0012](0012-nextjs-static-report-with-fumadocs.md): there is no `apps/report`; the report is built from `apps/web`
 
 ## Context
 

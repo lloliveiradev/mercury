@@ -1,6 +1,6 @@
 # ADR-0006: Publish with Evidence from a snapshot now, and defer the Next.js web app
 
-- **Status**: Accepted
+- **Status**: Superseded by [ADR-0012](0012-nextjs-static-report-with-fumadocs.md)
 - **Date**: 2026-11-20
 - **Deciders**: Leo Oliveira (owner)
 

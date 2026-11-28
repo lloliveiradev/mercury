@@ -1,6 +1,6 @@
 # Contributing to Mercury
 
-Mercury is a Python and TypeScript monorepo for a data platform: `apps/` holds the deployable pieces (pipelines, report, and later a web app) and `libs/` holds the shared libraries. The task runner is Make. Day-to-day rules for people and coding agents live in [`AGENTS.md`](AGENTS.md). This guide is the contributor path: setup, branches, commits, pull requests and how to check your work.
+Mercury is a Python and TypeScript monorepo for a data platform: `apps/` holds the deployable pieces (pipelines, and the web app that publishes the report) and `libs/` holds the shared libraries. The task runner is Make. Day-to-day rules for people and coding agents live in [`AGENTS.md`](AGENTS.md). This guide is the contributor path: setup, branches, commits, pull requests and how to check your work.
 
 The project is in its design phase: the repository holds documentation and tooling, and the code arrives phase by phase ([`docs/specs/README.md`](docs/specs/README.md)).
 
