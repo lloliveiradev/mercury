@@ -15,7 +15,7 @@ It is a small question on purpose. Answering it well needs the hard parts of a d
 ```
  IBGE ─┐
  PRF  ─┼─► raw ─► staging ─► conformed ─► marts ─► findings ─► snapshot ─► static report
- INMET ┘  Parquet           Postgres      ClickHouse                        (Evidence)
+ INMET ┘  Parquet           Postgres      ClickHouse                        (Next.js)
           (S3 API)          + PostGIS     (dbt models)
                         orchestrated by Dagster
 ```
@@ -24,7 +24,7 @@ It is a small question on purpose. Answering it well needs the hard parts of a d
 - **PostgreSQL with PostGIS** for the dimensions and the spatial join.
 - **ClickHouse** for hourly facts, marts and findings.
 - **Python** for ingestion and statistics, **dbt** for the marts, **Dagster** for orchestration.
-- **Evidence** for a static report built from a snapshot; a Next.js app for exploration comes later.
+- **Next.js** with **Fumadocs** for a static report built from a snapshot; exploration pages come later in the same app.
 - **Terraform** for the static site on S3 and CloudFront, published with GitHub OIDC.
 
 The reasons, the alternatives and the revisit triggers for each choice are in the [architecture decision records](docs/adr/).
@@ -40,7 +40,7 @@ The reasons, the alternatives and the revisit triggers for each choice are in th
 ## Repository layout
 
 ```
-apps/      deployable pieces: pipelines, report, and later a web app
+apps/      deployable pieces: pipelines and web (the report, later the exploration app)
 libs/      shared libraries: datasets, geo, quality, findings
 infra/     local stack (docker) and cloud (terraform)
 docs/      brief, architecture, ADRs, specs, plans

@@ -8,9 +8,9 @@ This document describes Mercury as designed. Nothing is implemented yet: each pa
  public sources                                                              consumers
  ──────────────                                                              ─────────
  IBGE (spine)  ─┐
- PRF accidents ─┼─► raw ─► staging ─► conformed ─► facts + marts ─► findings ─► snapshot ─► Evidence report
- INMET weather ─┘   │        │           │             │               │                    (static site)
-                    │        │           │             │               └──► [later] Next.js web app
+ PRF accidents ─┼─► raw ─► staging ─► conformed ─► facts + marts ─► findings ─► snapshot ─► Next.js report
+ INMET weather ─┘   │        │           │             │               │                    (static export)
+                    │        │           │             │               └──► [later] exploration pages and API
    object store ────┘        │           │             └─ ClickHouse (load assets, dbt models)
    (S3 API)                  │           └─ Postgres + PostGIS (dimensions, station mapping)
    files as received         │              and conformed fact files (Parquet)
@@ -49,17 +49,17 @@ The join of weather to accidents is the core engineering problem, and the one mo
 
 ## Components
 
-| Component         | Role                                                      | Where             | Phase |
-| ----------------- | --------------------------------------------------------- | ----------------- | ----- |
-| Pipelines         | Dagster project (Python) and the dbt project of the marts | `apps/pipelines`  | 01    |
-| Dataset libraries | Manifest and connector per source                         | `libs/datasets`   | 03–04 |
-| Geo library       | Spatial join and distance rules                           | `libs/geo`        | 05    |
-| Quality library   | Reusable contracts and checks                             | `libs/quality`    | 01–05 |
-| Findings library  | Statistical analysis as pure Python                       | `libs/findings`   | 07    |
-| Report            | Evidence project, built from the snapshot                 | `apps/report`     | 08    |
-| Web app           | Next.js exploration app (reserved)                        | `apps/web`        | later |
-| Local stack       | Postgres/PostGIS, ClickHouse, SeaweedFS (S3 API), Dagster | `infra/docker`    | 01    |
-| Cloud             | S3 and CloudFront for the static site, GitHub OIDC        | `infra/terraform` | 08    |
+| Component         | Role                                                      | Where             | Phase  |
+| ----------------- | --------------------------------------------------------- | ----------------- | ------ |
+| Pipelines         | Dagster project (Python) and the dbt project of the marts | `apps/pipelines`  | 01     |
+| Dataset libraries | Manifest and connector per source                         | `libs/datasets`   | 03–04  |
+| Geo library       | Spatial join and distance rules                           | `libs/geo`        | 05     |
+| Quality library   | Reusable contracts and checks                             | `libs/quality`    | 03–05  |
+| Findings library  | Statistical analysis as pure Python                       | `libs/findings`   | 07     |
+| Report            | Static Next.js export with Fumadocs, from the snapshot    | `apps/web`        | 01, 08 |
+| Exploration app   | Interactive pages and a thin API in the same application  | `apps/web`        | later  |
+| Local stack       | Postgres/PostGIS, ClickHouse, SeaweedFS (S3 API), Dagster | `infra/docker`    | 01     |
+| Cloud             | S3 and CloudFront for the static site, GitHub OIDC        | `infra/terraform` | 08     |
 
 ## Consistency and idempotency
 

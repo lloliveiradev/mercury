@@ -6,5 +6,5 @@ Shared libraries, organised by capability. Libraries do not depend on apps. Libr
 | ---------- | --------------------------------------------- | ---------- |
 | `datasets` | Manifest and connector per source             | phase 03   |
 | `geo`      | Spatial join and distance rules               | phase 05   |
-| `quality`  | Reusable contracts and checks                 | phase 01   |
+| `quality`  | Reusable contracts and checks                 | phase 03   |
 | `findings` | Statistical analysis as pure, testable Python | phase 07   |

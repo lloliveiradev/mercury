@@ -61,14 +61,14 @@ The weather variables actually available (precipitation, and possibly humidity, 
 
 **MVP cut.**
 
-| Must have                                                                        | Later                                                             | Never                                            |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------ |
-| IBGE municipality spine                                                          | ANTT toll-plaza traffic volume (exposure denominator, v2)         | Uploads of arbitrary datasets                    |
-| PRF accidents, per occurrence, 2022–2025                                         | Census 2010 commute-time dataset (tests dataset onboarding)       | Person-level files (personal data)               |
-| INMET hourly weather, 2022–2025                                                  | Senatran fleet and Census 2022 population by municipality (rates) | Real-time ingestion                              |
-| Layers: Parquet → Postgres/PostGIS → ClickHouse                                  | Next.js web app for exploration                                   | Causal claims                                    |
-| Dagster, dbt marts, findings, recovery test, Evidence report, static publication | Pipeline running on AWS                                           | A graph database without a graph-shaped question |
-| Engine benchmark (Postgres, DuckDB on Parquet, ClickHouse) on the same queries   | Prediction models                                                 |                                                  |
+| Must have                                                                       | Later                                                             | Never                                            |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------ |
+| IBGE municipality spine                                                         | ANTT toll-plaza traffic volume (exposure denominator, v2)         | Uploads of arbitrary datasets                    |
+| PRF accidents, per occurrence, 2022–2025                                        | Census 2010 commute-time dataset (tests dataset onboarding)       | Person-level files (personal data)               |
+| INMET hourly weather, 2022–2025                                                 | Senatran fleet and Census 2022 population by municipality (rates) | Real-time ingestion                              |
+| Layers: Parquet → Postgres/PostGIS → ClickHouse                                 | Next.js web app for exploration                                   | Causal claims                                    |
+| Dagster, dbt marts, findings, recovery test, Next.js static report, publication | Pipeline running on AWS                                           | A graph database without a graph-shaped question |
+| Engine benchmark (Postgres, DuckDB on Parquet, ClickHouse) on the same queries  | Prediction models                                                 |                                                  |
 
 **Success metrics.**
 
@@ -97,7 +97,7 @@ Known coverage biases, to be stated in every report: PRF covers federal highways
 | Analytical engine     | ClickHouse, kept by the owner; benchmark compares the alternatives                                                    | [0003](../adr/0003-clickhouse-analytical-engine.md)                                                                   |
 | Language, transforms  | Python; SQL files for dimensions and loads; dbt for marts; SQLAlchemy and Alembic for control tables                  | [0004](../adr/0004-python-and-hybrid-transformation.md)                                                               |
 | Orchestrator          | Dagster                                                                                                               | [0005](../adr/0005-dagster-orchestrator.md)                                                                           |
-| Visualization         | Evidence now (static, from a snapshot); a Next.js app later                                                           | [0006](../adr/0006-evidence-publication-web-app-deferred.md)                                                          |
+| Visualization         | Next.js static export with Fumadocs, from a snapshot; exploration pages later                                         | [0012](../adr/0012-nextjs-static-report-with-fumadocs.md)                                                             |
 | Repository, tests, CI | Monorepo, uv and pnpm workspaces, Make, lefthook, gitleaks, GitHub Actions, recovery test                             | [0007](../adr/0007-monorepo-layout-testing-ci.md)                                                                     |
 | Cloud                 | Terraform: S3 and CloudFront static site with GitHub OIDC; pipeline local; SeaweedFS as the local S3-compatible store | [0008](../adr/0008-aws-static-publication-and-local-emulator.md), [0010](../adr/0010-seaweedfs-local-object-store.md) |
 | Analysis design       | Unit of analysis, model, time zone, station assignment: open                                                          | ADR-0009, due before phase 05                                                                                         |
