@@ -10,6 +10,7 @@ data/
 target/
 dbt_packages/
 *.generated.*
+pnpm-lock.yaml
 
 # Vendored agent skills: kept as published upstream
 .agents/

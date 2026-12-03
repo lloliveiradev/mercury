@@ -26,7 +26,7 @@ Checked on 2026-11-28. Check again before pinning.
 
 | Item                                 | Version                                         |
 | ------------------------------------ | ----------------------------------------------- |
-| uv / pnpm / Node                     | 0.13.10 / 12.23.0 / 26.13.1                     |
+| uv / pnpm / Node                     | 0.13.12 / 12.25.1 / 26.13.1                     |
 | Terraform / AWS provider             | 1.17.2 / 6.74.0                                 |
 | lefthook / gitleaks                  | 2.2.4 / 8.30.1                                  |
 | Postgres base image                  | `postgres:19.0-trixie`                          |
@@ -54,8 +54,8 @@ The Python set resolves together with `uv pip compile` for Linux `amd64` and `ar
 Change any of them before starting the task that uses it.
 
 - **Host ports** (placeholders in `.env.example`): Postgres 25432, ClickHouse HTTP 28123, S3 28333, filer 28888, Dagster 23000. They avoid the spike stack and port 3000, which both Dagster and the Next.js dev server use by default.
-- **One `.env` at the root**, passed to Compose with `--env-file`. It holds the host view; the compose file overrides host and port for containers.
-- **`make migrate`** applies both the Alembic migrations and the ClickHouse DDL.
+- **One** `.env` **at the root**, passed to Compose with `--env-file`. It holds the host view; the compose file overrides host and port for containers.
+- `make migrate` applies both the Alembic migrations and the ClickHouse DDL.
 - **No `dagster-aws`:** the pipeline talks to S3 with `boto3` in a small resource.
 - **Ruff rules** `E`, `F`, `I`, `B`, `UP`. **Pyright** mode `standard`.
 - **Run monitoring:** maximum runtime 300 s, poll interval 30 s.
@@ -69,7 +69,7 @@ package.json  pnpm-workspace.yaml  pnpm-lock.yaml  .node-version
 apps/pipelines/
   pyproject.toml  Dockerfile  alembic.ini
   dbt/                         dbt_project.yml, profiles.yml, models/
-  src/mercury_pipelines/
+  src/mercury/
     settings.py  resources.py  definitions.py  dbt_assets.py
     db/                        models.py, migrations/
     clickhouse/                apply_ddl.py, ddl/*.sql
@@ -147,25 +147,25 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 
 ## Task 0: Prepare
 
-- [ ] Merge `docs/phase-01-readiness`.
-- [ ] Create `phase/01-walking-skeleton` from `main`.
-- [ ] Set phase 01 to `in progress` in [`specs/README.md`](../specs/README.md).
-- [ ] Install Terraform; update uv, pnpm and lefthook to the versions above.
-- [ ] Stop the spike stack (`docker compose down` in `tools/spikes`).
+- [x] Merge `docs/phase-01-readiness`.
+- [x] Create `phase/01-walking-skeleton` from `main`.
+- [x] Set phase 01 to `in progress` in [`specs/README.md`](../specs/README.md).
+- [x] Install Terraform; update uv, pnpm and lefthook to the versions above.
+- [x] Stop the spike stack (`docker compose down` in `tools/spikes`).
 
 ## Task 1: Toolchain and first CI jobs
 
-**Files:** create `pyproject.toml`, `.python-version`, `apps/pipelines/pyproject.toml`, `apps/pipelines/src/mercury_pipelines/__init__.py`, `apps/pipelines/tests/unit/test_package.py`, `package.json`, `pnpm-workspace.yaml`, `.node-version`; modify `Makefile`, `lefthook.yml`, `.github/workflows/ci.yml`, `.prettierignore`, `.gitignore`, `CONTRIBUTING.md`.
+**Files:** create `pyproject.toml`, `.python-version`, `apps/pipelines/pyproject.toml`, `apps/pipelines/src/mercury/__init__.py`, `apps/pipelines/tests/unit/test_package.py`, `package.json`, `pnpm-workspace.yaml`, `.node-version`; modify `Makefile`, `lefthook.yml`, `.github/workflows/ci.yml`, `.prettierignore`, `.gitignore`, `CONTRIBUTING.md`.
 
-**Produces:** targets `lint`, `typecheck`, `test-unit`, `docs-check`, `docs-fmt`; package `mercury_pipelines`.
+**Produces:** targets `lint`, `typecheck`, `test-unit`, `docs-check`, `docs-fmt`; package `mercury`.
 
-- [ ] Root `pyproject.toml`: workspace member `apps/pipelines`; dev group with Ruff, `pyright[nodejs]`, pytest, `dagster-graphql`; `[tool.ruff]` with `extend-exclude` for `.agents` and `tools/spikes`; `[tool.pyright]` with the same exclusions; `[tool.pytest.ini_options]` with an `integration` marker.
-- [ ] Package `pyproject.toml` with the runtime dependencies pinned as above (`dagster-dbt[dbt-core]`, not the `dbt` extra).
-- [ ] Write `test_package.py::test_package_imports`, run `make test-unit`, then create the package.
-- [ ] `uv lock && uv sync --all-packages`. Then run `uv sync` inside `tools/spikes`: it must keep working as its own project.
-- [ ] Prettier in `package.json`; `docs-check`, `docs-fmt` and the lefthook command use `pnpm exec prettier`. Add `pnpm-lock.yaml` to `.prettierignore`.
-- [ ] lefthook: Ruff check and format on staged Python, Pyright on the project. Fail when a tool is missing, instead of skipping.
-- [ ] CI jobs `format`, `gitleaks`, `lint` (check and `format --check`), `typecheck`, `unit`. Each runs its make target; the gitleaks job installs the pinned binary and runs `make scan-secrets`. Pin every action.
+- [x] Root `pyproject.toml`: workspace member `apps/pipelines`; dev group with Ruff, `pyright[nodejs]`, pytest, `dagster-graphql`; `[tool.ruff]` with `extend-exclude` for `.agents` and `tools/spikes`; `[tool.pyright]` with the same exclusions; `[tool.pytest.ini_options]` with an `integration` marker.
+- [x] Package `pyproject.toml` with the runtime dependencies pinned as above (`dagster-dbt[dbt-core]`, not the `dbt` extra).
+- [x] Write `test_package.py::test_package_imports`, run `make test-unit`, then create the package.
+- [x] `uv lock && uv sync --all-packages`. Then run `uv sync` inside `tools/spikes`: it must keep working as its own project.
+- [x] Prettier in `package.json`; `docs-check`, `docs-fmt` and the lefthook command use `pnpm exec prettier`. Add `pnpm-lock.yaml` to `.prettierignore`.
+- [x] lefthook: Ruff check and format on staged Python, Pyright on the project. Fail when a tool is missing, instead of skipping.
+- [x] CI jobs `format`, `gitleaks`, `lint` (check and `format --check`), `typecheck`, `unit`. Each runs its make target; the gitleaks job installs the pinned binary and runs `make scan-secrets`. Pin every action.
 
 **Verify:** `make lint typecheck test-unit docs-check scan-secrets` passes. A badly formatted Python file makes the commit hook fail.
 

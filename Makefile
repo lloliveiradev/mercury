@@ -23,7 +23,7 @@ help: ## Show this help
 ##@ Hygiene
 .PHONY: install-hooks
 install-hooks: ## Install git hooks (lefthook)
-	@command -v lefthook >/dev/null || { echo "lefthook not found. brew install lefthook"; exit 1; }
+	@command -v lefthook >/dev/null || { echo "lefthook not found. Install lefthook first."; exit 1; }
 	lefthook install
 
 .PHONY: uninstall-hooks
@@ -32,15 +32,40 @@ uninstall-hooks: ## Remove git hooks
 
 .PHONY: scan-secrets
 scan-secrets: ## Scan the working tree and the history for secrets (gitleaks)
-	@command -v gitleaks >/dev/null || { echo "gitleaks not found. brew install gitleaks"; exit 1; }
+	@command -v gitleaks >/dev/null || { echo "gitleaks not found. Install gitleaks first."; exit 1; }
 	gitleaks detect --redact --verbose
 
 .PHONY: docs-check
 docs-check: ## Check Markdown, YAML and JSON formatting (Prettier)
-	@command -v npx >/dev/null || { echo "npx not found. Install Node.js."; exit 1; }
-	npx --yes prettier --check "**/*.{md,yml,yaml,json}"
+	@command -v pnpm >/dev/null || { echo "pnpm not found. Install pnpm first."; exit 1; }
+	pnpm exec prettier --check "**/*.{md,yml,yaml,json}"
 
 .PHONY: docs-fmt
 docs-fmt: ## Format Markdown, YAML and JSON (Prettier)
-	@command -v npx >/dev/null || { echo "npx not found. Install Node.js."; exit 1; }
-	npx --yes prettier --write "**/*.{md,yml,yaml,json}"
+	@command -v pnpm >/dev/null || { echo "pnpm not found. Install pnpm first."; exit 1; }
+	pnpm exec prettier --write "**/*.{md,yml,yaml,json}"
+
+.PHONY: lint
+lint: ## Run linting (Ruff)
+	@command -v uv >/dev/null 2>&1 || { echo "uv not found. Install uv first."; exit 1; }
+	uv run ruff check .
+	uv run ruff format --check .
+
+.PHONY: typecheck
+typecheck: ## Run type checking (Pyright)
+	@command -v uv >/dev/null 2>&1 || { echo "uv not found. Install uv first."; exit 1; }
+	uv run pyright
+
+.PHONY: test-unit
+test-unit: ## Run unit tests
+	@command -v uv >/dev/null 2>&1 || { echo "uv not found. Install uv first."; exit 1; }
+	uv run pytest -m "not integration"
+
+.PHONY: test-integration
+test-integration: ## Run integration tests
+	@command -v uv >/dev/null 2>&1 || { echo "uv not found. Install uv first."; exit 1; }
+	uv run pytest -m integration
+
+.PHONY: validate ## Validate the project, only these targets for now (phase 1)
+validate: lint typecheck test-unit docs-check scan-secrets
+	@echo "Project validated successfully."

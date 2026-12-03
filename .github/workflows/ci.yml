@@ -1,7 +1,7 @@
 name: ci
 
-# Hygiene only, for now: the repository has no code yet.
-# Lint, unit, integration, dbt and report jobs are added by phase 01 and later
+# Phase 01 task 1: format, gitleaks, Ruff, Pyright, unit tests.
+# Integration, dbt, stack and report jobs are added in later tasks
 # (see docs/specs/README.md and ADR-0007).
 
 on:
@@ -21,18 +21,58 @@ jobs:
   format:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
         with:
-          node-version: lts/*
-      - run: npx --yes prettier --check "**/*.{md,yml,yaml,json}"
+          node-version: 26.13.1
+      - uses: pnpm/action-setup@v6.1.1
+      - run: pnpm install --frozen-lockfile
+      - run: make docs-check
 
   gitleaks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v3
+      - name: Install gitleaks
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VER: 8.30.1
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz" \
+            | tar -xz -C "${{ runner.temp }}"
+          sudo install -m 0755 "${{ runner.temp }}/gitleaks" /usr/local/bin/gitleaks
+      - run: make scan-secrets
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+      - run: uv python install
+      - run: uv sync --all-packages
+      - run: make lint
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+      - run: uv python install
+      - run: uv sync --all-packages
+      - run: make typecheck
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+      - run: uv python install
+      - run: uv sync --all-packages
+      - run: make test-unit
