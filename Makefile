@@ -20,6 +20,7 @@ help: ## Show this help
 		/^[a-zA-Z_0-9\/-]+:.*?##/ { printf "  $(C_CYN)%-22s$(C_RST) %s\n", $$1, $$2 } \
 		/^##@/ { printf "\n$(C_BLD)%s$(C_RST)\n", substr($$0, 5) }' $(MAKEFILE_LIST)
 
+
 ##@ Hygiene
 .PHONY: install-hooks
 install-hooks: ## Install git hooks (lefthook)
@@ -69,3 +70,35 @@ test-integration: ## Run integration tests
 .PHONY: validate ## Validate the project, only these targets for now (phase 1)
 validate: lint typecheck test-unit docs-check scan-secrets
 	@echo "Project validated successfully."
+
+
+##@ Containers
+COMPOSE := docker compose --env-file .env -f infra/docker/compose.yaml
+
+.PHONY: up
+up: ## Start the local stack
+	@command -v docker >/dev/null || { echo "docker not found. Install docker first."; exit 1; }
+	@test -f .env || { echo ".env not found. Copy .env.example to .env."; exit 1; }
+	$(COMPOSE) up -d postgres --build --wait
+	@set -a && . ./.env && set +a && \
+		if ! $(COMPOSE) exec -T postgres psql -v ON_ERROR_STOP=1 \
+			-U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -tAc \
+			"SELECT 1 FROM pg_database WHERE datname = '$$DAGSTER_POSTGRES_DB'" | grep -q 1; then \
+			$(COMPOSE) exec -T postgres psql -v ON_ERROR_STOP=1 \
+				-U "$$POSTGRES_USER" -d "$$POSTGRES_DB" \
+				-c "CREATE DATABASE \"$$DAGSTER_POSTGRES_DB\" WITH OWNER \"$$POSTGRES_USER\";"; \
+		fi
+	$(COMPOSE) up --build --wait
+
+.PHONY: down
+down: ## Stop the local stack
+	@command -v docker >/dev/null || { echo "docker not found. Install docker first."; exit 1; }
+	$(COMPOSE) down
+
+.PHONY: restart ## Restart the local stack
+restart: down up
+
+.PHONY: clean
+clean: ## Clean the local stack
+	@command -v docker >/dev/null || { echo "docker not found. Install docker first."; exit 1; }
+	$(COMPOSE) down -v

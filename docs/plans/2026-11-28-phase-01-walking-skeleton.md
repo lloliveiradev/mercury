@@ -53,10 +53,10 @@ The Python set resolves together with `uv pip compile` for Linux `amd64` and `ar
 
 Change any of them before starting the task that uses it.
 
-- **Host ports** (placeholders in `.env.example`): Postgres 25432, ClickHouse HTTP 28123, S3 28333, filer 28888, Dagster 23000. They avoid the spike stack and port 3000, which both Dagster and the Next.js dev server use by default.
+- **Host ports** (placeholders in `.env.example`): Postgres 25432, ClickHouse HTTP 38123 (not 28123, so a second stack on the same machine can keep 28123), S3 28333, filer 28888, Dagster 23000. They avoid the spike stack and port 3000, which both Dagster and the Next.js dev server use by default.
 - **One** `.env` **at the root**, passed to Compose with `--env-file`. It holds the host view; the compose file overrides host and port for containers.
 - `make migrate` applies both the Alembic migrations and the ClickHouse DDL.
-- **No `dagster-aws`:** the pipeline talks to S3 with `boto3` in a small resource.
+- **No** `dagster-aws`**:** the pipeline talks to S3 with `boto3` in a small resource.
 - **Ruff rules** `E`, `F`, `I`, `B`, `UP`. **Pyright** mode `standard`.
 - **Run monitoring:** maximum runtime 300 s, poll interval 30 s.
 - **Parquet reader in the report:** `hyparquet`, recorded in [ADR-0012](../adr/0012-nextjs-static-report-with-fumadocs.md).
@@ -181,15 +181,15 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 | ----------------------------------------------------------------------------------- | ------------------------------ | ----------------------- |
 | `POSTGRES_HOST`, `POSTGRES_PORT`                                                    | `127.0.0.1`, `25432`           | `postgres`, `5432`      |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DAGSTER_POSTGRES_DB`          | placeholders                   | same                    |
-| `CLICKHOUSE_HOST`, `CLICKHOUSE_PORT`                                                | `127.0.0.1`, `28123`           | `clickhouse`, `8123`    |
+| `CLICKHOUSE_HOST`, `CLICKHOUSE_PORT`                                                | `127.0.0.1`, `38123`           | `clickhouse`, `8123`    |
 | `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_DB`                           | placeholders                   | same                    |
 | `S3_ENDPOINT_URL`                                                                   | `http://127.0.0.1:28333`       | `http://seaweedfs:8333` |
 | `S3_PORT`, `S3_FILER_PORT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET` | `28333`, `28888`, placeholders | same                    |
 
-- [ ] Postgres image: official base plus the PGDG PostGIS 3 packages, as in the spike Dockerfile. No `initdb` extension script: a migration owns the extension.
-- [ ] Healthchecks: Postgres over TCP (the first-boot server listens only on the socket), ClickHouse `/ping`, SeaweedFS `/healthz`. Start from the spike definitions.
-- [ ] Publish only Postgres, ClickHouse HTTP, S3 and the filer, all on `127.0.0.1`. Credentials use `${VAR:?}` so that Compose fails when unset.
-- [ ] `make up`: start Postgres and wait, create `DAGSTER_POSTGRES_DB` if missing with `psql` through `docker compose exec`, then `up --build --wait`.
+- [x] Postgres image: official base plus the PGDG PostGIS 3 packages, as in the spike Dockerfile. No `initdb` extension script: a migration owns the extension.
+- [x] Healthchecks: Postgres over TCP (the first-boot server listens only on the socket), ClickHouse `/ping`, SeaweedFS `/healthz`. Start from the spike definitions.
+- [x] Publish only Postgres, ClickHouse HTTP, S3 and the filer, all on `127.0.0.1`. Credentials use `${VAR:?}` so that Compose fails when unset.
+- [x] `make up`: start Postgres and wait, create `DAGSTER_POSTGRES_DB` if missing with `psql` through `docker compose exec`, then `up --build --wait`.
 
 **Verify:** `make up` ends healthy twice in a row; `docker compose ps` shows only `127.0.0.1` bindings; with a variable removed from `.env`, `make up` fails naming it; `make down && make up` keeps the databases; `make clean` removes the volumes.
 
