@@ -1,3 +1,4 @@
+import os
 from collections.abc import Generator
 from pathlib import Path
 
@@ -6,8 +7,9 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from botocore.config import Config as BotoConfig
+from mercury.clickhouse.apply_ddl import apply_ddl
 from mercury.db.models import Base
-from mercury.settings import settings
+from mercury.settings import load_settings
 from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session, sessionmaker
@@ -21,7 +23,7 @@ PIPELINES = Path(__file__).resolve().parents[2]
 @pytest.fixture(scope="session")
 def pg_test_url() -> Generator[URL]:
     """Create a test Postgres database for the test session and drop it at the end."""
-    base_pg = settings.postgres
+    base_pg = load_settings(os.environ).postgres
     test_db = f"{base_pg.db}_test"
 
     # Connect to the administrative 'postgres' database to create/drop databases
@@ -29,7 +31,11 @@ def pg_test_url() -> Generator[URL]:
     admin_engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
 
     with admin_engine.connect() as conn:
-        conn.execute(text(f'CREATE DATABASE "{test_db}"'))
+        res = conn.execute(
+            text(f"SELECT 1 FROM pg_database WHERE datname = '{test_db}'")
+        )
+        if res.fetchone() is None:
+            conn.execute(text(f'CREATE DATABASE "{test_db}"'))
 
     test_url = base_pg.sqlalchemy_url.set(database=test_db)
 
@@ -84,7 +90,8 @@ def pg_engine(alembic_cfg: Config, pg_test_url: URL) -> Generator[Engine]:
 def pg_session(pg_engine: Engine) -> Generator[Session]:
     """
     Provide an isolated session for each test using SAVEPOINT / ROLLBACK automatically.
-    Thus, a test does not dirty the data of the next test and does not need to recreate the database.
+    Thus, a test does not dirty the data of the next test and does not need to recreate
+    the database.
     """
     connection = pg_engine.connect()
     transaction = connection.begin()
@@ -109,7 +116,7 @@ def pg_session(pg_engine: Engine) -> Generator[Session]:
 @pytest.fixture(scope="session")
 def ch_test_url() -> Generator[URL]:
     """Create a ClickHouse database for the test session and drop it at the end."""
-    base_ch = settings.clickhouse
+    base_ch = load_settings(os.environ).clickhouse
     test_db = f"{base_ch.db}_test"
 
     admin_url = base_ch.sqlalchemy_url.set(database="default")
@@ -136,11 +143,7 @@ def ch_engine(ch_test_url: URL) -> Generator[Engine]:
     ddl_dir = (
         Path(__file__).resolve().parents[2] / "src" / "mercury" / "clickhouse" / "ddl"
     )
-    with engine.connect() as conn:
-        for sql_file in sorted(ddl_dir.glob("*.sql")):
-            sql_content = sql_file.read_text(encoding="utf-8")
-            for statement in [s.strip() for s in sql_content.split(";") if s.strip()]:
-                conn.execute(text(statement))
+    apply_ddl(engine=engine, directory=ddl_dir)
 
     try:
         yield engine
@@ -150,12 +153,17 @@ def ch_engine(ch_test_url: URL) -> Generator[Engine]:
 
 @pytest.fixture(scope="function")
 def ch_conn(ch_engine: Engine) -> Generator[Connection]:
-    """Provide a clean connection for each test and truncate the tables after each test."""
+    """
+    Provide a clean connection for each test and truncate the tables
+    after each test to avoid data leakage between tests.
+    """
     with ch_engine.connect() as conn:
-        yield conn
-        tables = conn.execute(text("SHOW TABLES")).scalars().all()
-        for table in tables:
-            conn.execute(text(f"TRUNCATE TABLE IF EXISTS {table}"))
+        try:
+            yield conn
+        finally:
+            tables = conn.execute(text("SHOW TABLES")).scalars().all()
+            for table in tables:
+                conn.execute(text(f"TRUNCATE TABLE IF EXISTS {table}"))
 
 
 # ==============================================================================
@@ -166,7 +174,7 @@ S3_BUCKET = "mercury-test"
 
 @pytest.fixture(scope="session")
 def s3_client():
-    s3_settings = settings.s3.__dict__
+    s3_settings = load_settings(os.environ).s3.__dict__
     client = boto3.client(
         "s3",
         endpoint_url=s3_settings["endpoint"],
@@ -176,4 +184,11 @@ def s3_client():
     )
     client.create_bucket(Bucket=S3_BUCKET)
     yield client
+    resp = client.list_objects_v2(Bucket=S3_BUCKET)
+    objects = resp.get("Contents", [])
+    if len(objects) > 0:
+        client.delete_objects(
+            Bucket=S3_BUCKET,
+            Delete={"Objects": [{"Key": obj["Key"]} for obj in objects]},
+        )
     client.delete_bucket(Bucket=S3_BUCKET)

@@ -1,12 +1,8 @@
-import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-import dotenv
 from sqlalchemy.engine import URL
-
-dotenv.load_dotenv()
 
 
 @dataclass(frozen=True)
@@ -65,7 +61,7 @@ class Settings:
     s3: S3Settings
 
 
-ENV_VAR_DEFS = {
+ENV_VAR_DEFS: dict[str, type] = {
     "POSTGRES_HOST": str,
     "POSTGRES_PORT": int,
     "POSTGRES_USER": str,
@@ -88,14 +84,14 @@ ENV_VAR_DEFS = {
 
 class MissingSettingsError(Exception):
     def __init__(self, missing_keys: list[str]):
-        self.missing_keys = missing_keys
-        super().__init__(f"Missing settings: {missing_keys}")
+        self.missing_keys = sorted(missing_keys)
+        super().__init__(f"Missing settings: {self.missing_keys}")
 
 
 class InvalidSettingsError(Exception):
     def __init__(self, invalid_values: list[str]):
-        self.invalid_values = invalid_values
-        super().__init__(f"Invalid settings: {invalid_values}")
+        self.invalid_values = sorted(invalid_values)
+        super().__init__(f"Invalid settings: {self.invalid_values}")
 
 
 def _validate_settings(environ: Mapping[str, str | None]) -> dict[str, Any]:
@@ -106,10 +102,16 @@ def _validate_settings(environ: Mapping[str, str | None]) -> dict[str, Any]:
     for key, var_type in ENV_VAR_DEFS.items():
         if key not in environ:
             missing_keys.add(key)
-        elif environ.get(key) is None:
+            continue
+
+        if environ.get(key) is None or environ.get(key) == "":
             invalid_values.add(key)
-        else:
+            continue
+
+        try:
             validated[key] = var_type(environ.get(key))
+        except ValueError:
+            invalid_values.add(key)
 
     if missing_keys:
         raise MissingSettingsError(list(missing_keys))
@@ -146,6 +148,3 @@ def load_settings(environ: Mapping[str, str | None]) -> Settings:
     )
 
     return settings
-
-
-settings = load_settings(os.environ)

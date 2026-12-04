@@ -13,7 +13,8 @@ C_RST := \033[0m
 C_BLD := \033[1m
 C_CYN := \033[36m
 
-PYTHON := uv run python
+PYTHON := uv run --env-file .env python
+ALEMBIC := uv run --env-file ../../.env alembic -c alembic.ini
 PIPELINES := apps/pipelines
 
 CHECK_DOCKER := command -v docker >/dev/null || { echo "docker not found. Install docker first."; exit 1; }
@@ -73,12 +74,12 @@ test-unit: ## Run unit tests
 .PHONY: test-integration
 test-integration: ## Run integration tests
 	@$(CHECK_UV)
-	uv run pytest -m integration
+	uv run --env-file .env pytest -m integration
 
 .PHONY: test
 test: ## Run all tests
 	@$(CHECK_UV)
-	uv run pytest
+	uv run --env-file .env pytest
 
 .PHONY: validate ## Validate the project, only these targets for now (phase 1)
 validate: lint typecheck test-unit docs-check scan-secrets
@@ -116,20 +117,20 @@ clean: ## Clean the local stack
 	@$(CHECK_DOCKER)
 	$(COMPOSE) down -v
 
+
 ##@ Database
 .PHONY: migrate
 migrate: ## Apply pending Postgres migrations
 	@$(CHECK_UV)
 	@echo "1. Applying Postgres migrations:"
 	@echo "Last database revision:"
-	@cd $(PIPELINES) && uv run alembic -c alembic.ini heads
-	@cd $(PIPELINES) && uv run alembic -c alembic.ini upgrade head
+	@cd $(PIPELINES) && $(ALEMBIC) heads
+	@cd $(PIPELINES) && $(ALEMBIC) upgrade head
 	@echo "Current database revision:"
-	@cd $(PIPELINES) && uv run alembic -c alembic.ini heads
+	@cd $(PIPELINES) && $(ALEMBIC) heads
 	@echo "2. Applying Clickhouse DDLs:"
-	@cd $(PIPELINES) && $(PYTHON) -m mercury.clickhouse.apply_ddl
+	@$(PYTHON) -m mercury.clickhouse.apply_ddl
 	@echo "✅ Applied all migrations and DDLs"
-
 
 .PHONY: bootstrap
 bootstrap: ## Bootstrap the local stack
@@ -145,7 +146,6 @@ bootstrap: ## Bootstrap the local stack
 	@echo "> Initializing local stack"
 	@uv sync --all-packages && echo "✅ Installed Python dependencies"
 	@pnpm install --frozen-lockfile && echo "✅ Installed Node packages"
-## skip lefthook if CI is defined
 	@if [ -z "$$CI" ]; then \
 		$(CHECK_HOOKS) && lefthook install || echo "✅ Git hooks already installed"; \
 	fi;

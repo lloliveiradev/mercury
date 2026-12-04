@@ -3,7 +3,7 @@ from uuid import UUID
 
 import uuid_utils
 from sqlalchemy import (
-    BigInteger,
+    BIGINT,
     Column,
     DateTime,
     Table,
@@ -47,7 +47,7 @@ class DatasetRun(Base):
     dataset: Mapped[str] = mapped_column(Text, nullable=False)
     partition_key: Mapped[str] = mapped_column(Text, nullable=False)
     run_id: Mapped[str] = mapped_column(Text, nullable=False)
-    row_count: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    row_count: Mapped[int] = mapped_column(BIGINT, nullable=False)
     completed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
@@ -68,6 +68,6 @@ synthetic_round_trip = Table(
     "synthetic_round_trip",
     Base.metadata,
     Column("partition_key", Text, primary_key=True, nullable=False),
-    Column("row_id", BigInteger, primary_key=True, nullable=False),
-    Column("value", BigInteger, nullable=False),
+    Column("row_id", BIGINT, primary_key=True, nullable=False),
+    Column("value", BIGINT, nullable=False),
 )

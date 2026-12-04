@@ -1,3 +1,4 @@
+import os
 from collections.abc import Iterable
 from logging.config import fileConfig
 
@@ -6,7 +7,7 @@ from alembic.operations.ops import MigrationScript
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from mercury.db.models import Base
-from mercury.settings import settings
+from mercury.settings import load_settings
 from sqlalchemy import engine_from_config, pool
 
 config = context.config
@@ -15,6 +16,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 if not config.get_main_option("sqlalchemy.url"):
+    settings = load_settings(os.environ)
     config.set_main_option(
         "sqlalchemy.url",
         settings.postgres.sqlalchemy_url.render_as_string(hide_password=False),

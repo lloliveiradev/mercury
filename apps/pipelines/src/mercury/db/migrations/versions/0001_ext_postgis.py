@@ -6,12 +6,12 @@ Create Date: 2026-12-03 17:46:44.918507
 
 """
 
+from alembic import op
+
 revision = "0001"
 down_revision = None
 branch_labels = None
 depends_on = None
-
-from alembic import op
 
 
 def upgrade():

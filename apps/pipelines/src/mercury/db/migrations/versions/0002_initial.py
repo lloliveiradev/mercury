@@ -27,7 +27,7 @@ def upgrade() -> None:
         sa.Column("dataset", sa.Text(), nullable=False),
         sa.Column("partition_key", sa.Text(), nullable=False),
         sa.Column("run_id", sa.Text(), nullable=False),
-        sa.Column("row_count", sa.BigInteger(), nullable=False),
+        sa.Column("row_count", sa.BIGINT(), nullable=False),
         sa.Column(
             "completed_at",
             sa.DateTime(timezone=True),
@@ -42,8 +42,8 @@ def upgrade() -> None:
     op.create_table(
         "synthetic_round_trip",
         sa.Column("partition_key", sa.Text(), nullable=False),
-        sa.Column("row_id", sa.BigInteger(), nullable=False),
-        sa.Column("value", sa.BigInteger(), nullable=False),
+        sa.Column("row_id", sa.BIGINT(), nullable=False),
+        sa.Column("value", sa.BIGINT(), nullable=False),
         sa.PrimaryKeyConstraint("partition_key", "row_id"),
     )
     # ### end Alembic commands ###

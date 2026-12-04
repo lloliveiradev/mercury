@@ -38,6 +38,7 @@ Checked on 2026-11-28. Check again before pinning.
 | clickhouse-connect                   | 1.13.0                                          |
 | psycopg / SQLAlchemy                 | 3.3.9 / 2.1.9                                   |
 | Alembic / pyarrow / boto3            | 1.20.1 / 26.0.1 / 1.44.13                       |
+| uuid_utils / python-dotenv           | 1.3.0 / declare the installed version           |
 | Ruff / Pyright / pytest              | 0.17.6 / 1.1.414 / 9.2.0                        |
 | Prettier                             | 3.10.1                                          |
 | Next.js / React                      | 16.4.6 / 19.3.1                                 |
@@ -60,6 +61,13 @@ Change any of them before starting the task that uses it.
 - **Ruff rules** `E`, `F`, `I`, `B`, `UP`. **Pyright** mode `standard`.
 - **Run monitoring:** maximum runtime 300 s, poll interval 30 s.
 - **Parquet reader in the report:** `hyparquet`, recorded in [ADR-0012](../adr/0012-nextjs-static-report-with-fumadocs.md).
+- **Integer width, one choice for the whole phase:** signed 64-bit. Postgres `BIGINT`, ClickHouse `Int64`, Arrow `pa.int64()`. Unsigned types are not used: the three stores and the report must hold the same values, and the report fixture value `9007199254740993` fits a signed 64-bit integer.
+- **Which client each layer takes.** The DDL tool and the Postgres loader take SQLAlchemy objects; the ClickHouse loader takes the native client, as the spec asks (item 4: "with the Python client").
+  - `apply_ddl(engine: sqlalchemy.Engine, directory: Path)`.
+  - `load_postgres.*(conn: sqlalchemy.Connection, ...)`: the caller owns the transaction and commits.
+  - `load_clickhouse.*(client: clickhouse_connect.driver.Client, ...)`.
+  - A resource therefore exposes one accessor each: `PostgresResource.engine()`, `ClickHouseResource.client()`, `ObjectStoreResource.client()` (a `boto3` S3 client).
+- **Settings are read lazily.** `mercury.settings` must not read the environment or load a `.env` file at import time: `load_settings(environ)` is called by whoever needs it (a resource, `env.py`, a host script, a fixture). Importing any module of `mercury` with an empty environment must succeed, because the `unit` CI job has no `.env` and task 4 requires `definitions` to import without one. Host entry points get their environment from `uv run --env-file`, not from a loader inside the code. `load_settings` takes `os.environ` as it is and ignores names it does not declare.
 
 ## Layout after the phase
 
@@ -86,16 +94,19 @@ tools/stack/                   create_bucket.py, materialize.py, write_report_fi
 
 ### State transitions and repeats
 
-| Transition                                   | Expected                                                   | Proven in |
-| -------------------------------------------- | ---------------------------------------------------------- | --------- |
-| `make bootstrap` twice                       | No change; `.env` untouched                                | 3, 11     |
-| `up` on existing volumes                     | Databases exist, creation skips                            | 2, 3      |
-| `clean`, then `up` without `bootstrap`       | Stack healthy; schema and bucket missing until `bootstrap` | 3         |
-| Migrations and DDL twice                     | Second run changes nothing                                 | 3         |
-| Partition rematerialized, fewer or zero rows | Exactly the new rows; other partitions untouched           | 5         |
-| Same run id records again (step retry)       | One row, updated                                           | 6         |
-| `.env.example` gains a variable              | `bootstrap` names the missing variable and stops           | 3         |
-| Worker killed mid-run                        | Run marked failed within the limit; partition runs again   | 8, 11     |
+| Transition                                   | Expected                                                    | Proven in |
+| -------------------------------------------- | ----------------------------------------------------------- | --------- |
+| `make bootstrap` twice                       | No change; `.env` untouched                                 | 3, 11     |
+| `up` on existing volumes                     | Databases exist, creation skips                             | 2, 3      |
+| `clean`, then `up` without `bootstrap`       | Stack healthy; schema and bucket missing until `bootstrap`  | 3         |
+| Migrations and DDL twice                     | Second run changes nothing                                  | 3         |
+| Partition rematerialized, fewer or zero rows | Exactly the new rows; other partitions untouched            | 5         |
+| Same run id records again (step retry)       | One row, updated                                            | 6         |
+| `.env.example` gains a variable              | `bootstrap` names the missing variable and stops            | 3         |
+| Worker killed mid-run                        | Run marked failed within the limit; partition runs again    | 8, 11     |
+| Test session crashed, leaving its databases  | The next session reuses or recreates them and still passes  | 3         |
+| Test session crashed, leaving objects        | The next session empties the test bucket before deleting it | 3, 4      |
+| A variable present but empty in `.env`       | One error names it as invalid, not a raw `ValueError`       | 3         |
 
 ### Concurrency
 
@@ -167,7 +178,13 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 - [x] lefthook: Ruff check and format on staged Python, Pyright on the project. Fail when a tool is missing, instead of skipping.
 - [x] CI jobs `format`, `gitleaks`, `lint` (check and `format --check`), `typecheck`, `unit`. Each runs its make target; the gitleaks job installs the pinned binary and runs `make scan-secrets`. Pin every action.
 
-**Verify:** `make lint typecheck test-unit docs-check scan-secrets` passes. A badly formatted Python file makes the commit hook fail.
+**As built, differing from the text above:**
+
+- The hooks **fix** instead of failing: `ruff check --fix` and `ruff format` rewrite the staged Python and restage it. Only Pyright and gitleaks fail the commit. The hook list also carries `author` and `prettier`.
+- `test_package.py` holds `test_imports` (every runtime distribution imports) and `test_pinned_versions` (the installed version equals the pin). Both belong here: they are the only guard that the lock file still matches the version table.
+- Target `validate` groups `lint typecheck test-unit docs-check scan-secrets`.
+
+**Verify:** `make validate` passes. A badly formatted Python file is reformatted by the commit hook and the commit carries the formatted file; a Python file that fails Pyright blocks the commit.
 
 **Commit:** `build: pin the toolchain and add lint, type and unit jobs`
 
@@ -175,7 +192,9 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 
 **Files:** create `infra/docker/compose.yaml`, `infra/docker/postgres/Dockerfile`, `.env.example`; modify `Makefile`, `infra/docker/README.md`.
 
-**Produces:** services `postgres`, `clickhouse`, `seaweedfs`; targets `up`, `down`, `clean`; the variables below.
+**Produces:** services `postgres`, `clickhouse`, `seaweedfs`; targets `up`, `down`, `restart`, `clean`; the variables below.
+
+The "inside containers" column is what a **container** must see. This task has no container that reads these variables, so it only has to leave the host column right; the per-service overrides are written in task 8, when the Dagster services arrive. Do not add them to `compose.yaml` now.
 
 | Variable                                                                            | Host value in `.env.example`   | Inside containers       |
 | ----------------------------------------------------------------------------------- | ------------------------------ | ----------------------- |
@@ -201,12 +220,18 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 
 **Produces:**
 
-- `PostgresSettings(host, port, user, password, database)` with `sqlalchemy_url() -> str`; `ClickHouseSettings(host, port, user, password, database)`; `S3Settings(endpoint_url, access_key_id, secret_access_key, bucket)`; `Settings(postgres, clickhouse, s3)`.
-- `load_settings(environ: Mapping[str, str]) -> Settings`, raising `MissingSettingsError(names: list[str])`.
-- `apply_ddl(client, directory: Path) -> list[str]`, returning the applied file names in order.
+- `PostgresSettings(host, port, user, password, db)` and `ClickhouseSettings(host, port, user, password, db)`, each with a `sqlalchemy_url` property returning a `sqlalchemy.engine.URL` (not a string, so a fixture can call `.set(database=...)`); `S3Settings(endpoint, access_key, secret_key, bucket)`; `Settings(postgres, clickhouse, s3)`.
+- `load_settings(environ: Mapping[str, str]) -> Settings`, raising `MissingSettingsError(missing_keys: list[str])` when a name is absent and `InvalidSettingsError(invalid_values: list[str])` when a name is present but holds no usable value. Both list **every** offending name, sorted, so the message is stable.
+- `apply_ddl(engine: sqlalchemy.Engine, directory: Path) -> list[str]`, returning the applied file names in order. It executes each file as one statement and does not split on `;`.
 - Table `dataset_runs`: `id` uuidv7 primary key; `dataset`, `partition_key`, `run_id` text; `row_count` bigint; `completed_at` timestamptz with a server default; unique on `(dataset, partition_key, run_id)`. ORM model `DatasetRun`. The table name is plural; the model name is singular.
-- Table `synthetic_round_trip` in both stores: `partition_key` text, `row_id` and `value` 64-bit integers. Postgres primary key `(partition_key, row_id)`, declared as a Core `Table` in the same metadata. ClickHouse `MergeTree`, `PARTITION BY partition_key`, `ORDER BY row_id`.
-- Fixtures `settings` (test databases `mercury_test` and bucket `mercury-test`, schema applied, dropped at the end).
+- Table `synthetic_round_trip` in both stores: `partition_key` text, `row_id` and `value` **signed** 64-bit integers (`BIGINT` and `Int64`). Postgres primary key `(partition_key, row_id)`, declared as a Core `Table` in the same metadata. ClickHouse `MergeTree`, `PARTITION BY partition_key`, `ORDER BY row_id`.
+- Integration fixtures, all session-scoped unless said otherwise. These names are the contract for tasks 4 to 7:
+  - `pg_test_url` creates `<POSTGRES_DB>_test`, yields its `URL` and drops it at the end, after terminating other backends.
+  - `alembic_cfg` is an Alembic `Config` pointed at that URL.
+  - `pg_engine` upgrades that database to `head` and yields the `Engine`.
+  - `pg_session` (function-scoped) yields a `Session` on a savepoint and rolls it back.
+  - `ch_test_url` creates `<CLICKHOUSE_DB>_test`; `ch_engine` applies the DDL directory to it; `ch_conn` (function-scoped) yields a connection and truncates the tables afterwards.
+  - `s3_client` yields a `boto3` S3 client with the bucket `mercury-test` created, and removes it at the end.
 - Targets `migrate`, `bootstrap`, `test` and `test-integration`.
 
 - [x] Tests first: `test_load_settings_reads_all_values`; `test_load_settings_lists_every_missing_name` (remove two variables, both are in `names`).
@@ -218,7 +243,30 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 - [x] Integration tests: `test_migrations_apply_twice`; `test_models_match_migrated_schema` (Alembic `check` finds nothing); `test_postgis_is_installed`; `test_clickhouse_ddl_applies_twice`.
 - [x] CI job `integration`: copy `.env.example` to `.env`, `make bootstrap`, `make test`.
 
-**Verify:** `make clean && make bootstrap && make bootstrap && make test` passes; `.env` is unchanged by the second run.
+**Verify:** `make clean && make bootstrap && make bootstrap && make test` passes; `.env` is unchanged by the second run. Also `make test-unit` with no `.env` present and an empty environment, because that is what the `unit` CI job runs.
+
+### Task 3 follow-ups, to close before task 4
+
+Found reviewing the commit, all closed. `make lint`, `make typecheck`, `make docs-check`, `make scan-secrets` and `make test` pass, and `make test-unit` passes with no `.env` present and an empty environment.
+
+What the fixes settled, which later tasks rely on:
+
+- **No** `python-dotenv` **anywhere.** Every entry point gets its environment from `uv run --env-file`: `PYTHON` and the pytest targets from `.env`, and `ALEMBIC` from `../../.env`, since it runs with `apps/pipelines` as the working directory. A new host script is added to a Make target with `--env-file`, never with a loader of its own.
+- `load_settings(environ)` **takes** `os.environ` **directly.** It validates the names it declares and ignores the rest: policing the whole environment is not its job, and a stray name in `.env` is caught by the `.env` against `.env.example` check in `make bootstrap`.
+- **Both errors sort their names** and print the sorted list, so the message a person reads is stable.
+- `BIGINT` is the spelling used in the models and in the migrations.
+
+- [x] **Settings load at import.** `settings.py` calls `load_dotenv()` and builds a module-level `settings`, so importing it with no `.env` raises `MissingSettingsError`. `make test-unit` passes locally only because a `.env` sits in the repository root; the `unit` CI job has none and fails at collection. Drop the module-level singleton and the `load_dotenv()` call, and give each caller its own `load_settings(os.environ)`: `env.py`, `apply_ddl.__main__`, `create_bucket`, the conftest fixtures. This is also what makes task 4's "importing `definitions` must not require set variables" possible.
+- [x] **Integer width.** The ClickHouse DDL uses `UInt64` while Postgres uses `BIGINT`. Make both signed 64-bit, per the decision above.
+- [x] **Declare or drop** `python-dotenv`. It was imported but only installed as somebody else's transitive dependency. Dropped: `--env-file` covers every entry point.
+- [x] `MissingSettingsError` **name order** comes from a `set`, so the message order changes between runs. Sort it.
+- [x] **An empty value is not caught.** `_validate_settings` only treats `None` as invalid, which `os.environ` never yields. `POSTGRES_PORT=` gives a bare `ValueError` from `int("")`. Treat an empty or unparsable value as `InvalidSettingsError`, and make `test_load_settings_lists_every_invalid_value` use `""` and `"not-a-port"` instead of `None`.
+- [x] `test_migrations_apply_twice` **proves nothing.** It compares `ScriptDirectory.get_current_head()` before and after, which reads the migration files and cannot change. Assert on the database instead: `MigrationContext.configure(conn).get_current_revision()` equals the script head after each of the two upgrades.
+- [x] `test_models_match_migrated_schema` **depends on test order.** It takes `alembic_cfg` but not `pg_engine`, so the schema exists only because an earlier test upgraded it. Run alone it fails. Make it take `pg_engine`.
+- [x] **The ClickHouse DDL is applied twice by two different code paths.** `ch_engine` has its own read-split-execute loop, so `apply_ddl` is not what prepares the fixture. Have `ch_engine` call `apply_ddl`, and the "one statement per file" rule then holds in one place.
+- [x] `ch_conn` **truncates after** `yield` **without** `finally`, so a failing test leaves its rows for the next one.
+- [x] **Leftovers from a crashed session.** `CREATE DATABASE "<db>_test"` has no `IF NOT EXISTS` in Postgres, and `s3_client` deletes the bucket without emptying it. Drop the Postgres test database before creating it, and delete the objects before the bucket. The second matters from task 4 on, when the tests start writing objects.
+- [x] `create_bucket` **catches bare** `Exception` around `head_bucket`, so a wrong endpoint or wrong key also leads to `create_bucket`, and the real error is lost. Catch `botocore.exceptions.ClientError` and check for a 404.
 
 **Commit:** `feat(pipelines): add settings, migrations and bootstrap`
 
@@ -228,16 +276,30 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 
 **Produces:**
 
-- `PARTITIONS: tuple[str, ...] = ("2000", "2001")`, `DATASET = "synthetic_round_trip"`.
-- `build_table(partition_key: str, rows: int, *, duplicate_row_ids: bool = False) -> pa.Table`, deterministic, with an explicit schema even for zero rows.
-- `object_key(partition_key: str) -> str` returning `synthetic/round_trip/partition=<key>/data.parquet`.
-- `write_table(s3, bucket, key, table) -> None`, `read_table(s3, bucket, key) -> pa.Table`.
-- `PostgresResource`, `ClickHouseResource`, `ObjectStoreResource` as `ConfigurableResource`s built with `dg.EnvVar` in `definitions.py`, each with a method returning a client; resource keys `postgres`, `clickhouse`, `object_store`.
-- Asset `synthetic_parquet` with `SyntheticConfig(rows: int = 10, duplicate_row_ids: bool = False)`, row count metadata (`dagster/row_count`) and `AssetCheckSpec("row_ids_unique", blocking=True)` declared on the asset, so that the check has the partition of the run.
+In `skeleton/parquet.py`:
 
-- [ ] Unit tests: `test_build_table_is_deterministic`; `test_zero_rows_keeps_schema`; `test_object_key_is_stable_per_partition`.
-- [ ] Integration tests: `test_writes_one_object_per_partition` (two runs of one partition leave one key); `test_check_fails_on_duplicate_ids` (run with `raise_on_error=False`, success is false).
-- [ ] Importing `definitions` must not require a running stack or set variables.
+- `PARTITIONS: tuple[str, ...] = ("2000", "2001")`, `DATASET = "synthetic_round_trip"`, and `PARTITIONS_DEF = dg.StaticPartitionsDefinition(list(PARTITIONS))`. Every other module imports these; no module writes the literals again.
+- `SCHEMA = pa.schema([("partition_key", pa.string()), ("row_id", pa.int64()), ("value", pa.int64())])`, used by `build_table` whatever the row count, so a zero-row table still carries it.
+- `build_table(partition_key: str, rows: int, *, duplicate_row_ids: bool = False) -> pa.Table`. Deterministic means: for the same arguments the table holds the same values in the same order. Byte equality of the file is not required and is not asserted. The content rule, stated so that two implementations agree: `row_id` runs `0 .. rows - 1`; `value = int(partition_key) * 1_000_000 + row_id`. With `duplicate_row_ids=True` and `rows >= 2`, the last row repeats the `row_id` of the first and keeps its own `value`, so the row count does not change and only uniqueness breaks.
+- `object_key(partition_key: str) -> str` returning `synthetic/round_trip/partition=<key>/data.parquet`. One key per partition, overwritten on rerun: `put_object` overwrites, so no delete is needed.
+- `write_table(s3, bucket: str, key: str, table: pa.Table) -> None` writes with the `pyarrow` default compression (snappy, which `hyparquet` reads — see the defaults table) through an in-memory buffer; `read_table(s3, bucket: str, key: str) -> pa.Table` reads `get_object` into a buffer. Neither touches the local filesystem.
+- Both reject a `partition_key` outside `PARTITIONS` with `UnknownPartitionError`, the same exception the loaders use in task 5. It lives in `skeleton/parquet.py` next to `PARTITIONS`.
+
+In `resources.py` and `definitions.py`:
+
+- `PostgresResource` with `engine() -> sqlalchemy.Engine`, `ClickHouseResource` with `client() -> clickhouse_connect.driver.Client`, `ObjectStoreResource` with `client()` returning a `boto3` S3 client configured path-style and a `bucket` field. All three are `ConfigurableResource`s whose fields are filled with `dg.EnvVar` in `definitions.py`; resource keys `postgres`, `clickhouse`, `object_store`.
+- `dg.EnvVar` is resolved when a run starts, not at import, which is what keeps `definitions` importable with an empty environment. No module-level `load_settings` in the Dagster code path.
+
+The asset:
+
+- `synthetic_parquet`, partitioned by `PARTITIONS_DEF`, with `SyntheticConfig(rows: int = 10, duplicate_row_ids: bool = False)`. It returns a `dg.MaterializeResult` carrying `metadata={"dagster/row_count": table.num_rows}` as an `int`, and `check_results` for the check below.
+- `AssetCheckSpec("row_ids_unique", asset=synthetic_parquet, blocking=True)` declared on the asset, so the check runs in the same step and therefore has the partition key of the run. It compares `len(set(row_ids))` with `num_rows` on the table just written and returns the duplicate count as metadata.
+
+Tests:
+
+- [ ] Unit: `test_build_table_is_deterministic` (two calls give equal tables); `test_zero_rows_keeps_schema` (`rows=0`, `table.schema == SCHEMA`); `test_object_key_is_stable_per_partition`; `test_build_table_rejects_unknown_partition`; `test_duplicate_row_ids_keeps_row_count`.
+- [ ] Unit: `test_definitions_import_without_env` — with every Mercury variable removed from `os.environ` (`monkeypatch.delenv`), `importlib.import_module("mercury.definitions")` succeeds and `dg.Definitions` validates. This is the test that holds the task 3 follow-up in place.
+- [ ] Integration, with `s3_client`: `test_writes_one_object_per_partition` — materialize one partition twice through `dg.materialize([synthetic_parquet], partition_key=..., resources=...)`; `list_objects_v2` under the partition prefix returns exactly one key. `test_check_fails_on_duplicate_ids` — materialize with `run_config` setting `duplicate_row_ids=True` and `raise_on_error=False`; the result's check for `row_ids_unique` has `passed is False`.
 
 **Commit:** `feat(pipelines): write the synthetic parquet asset`
 
@@ -247,15 +309,28 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 
 **Produces:**
 
-- `load_postgres.replace_partition(conn, partition_key: str, table: pa.Table) -> int` and `count_partition(conn, partition_key) -> int`.
-- `load_clickhouse.replace_partition(client, partition_key: str, table: pa.Table, run_id: str) -> int` and `count_partition(client, partition_key) -> int`.
-- Assets `synthetic_postgres` and `synthetic_clickhouse`, with `deps=[synthetic_parquet]`, reading the object from the store and recording `dagster/row_count`.
+- `load_postgres.replace_partition(conn: sqlalchemy.Connection, partition_key: str, table: pa.Table) -> int` and `count_partition(conn: sqlalchemy.Connection, partition_key: str) -> int`.
+- `load_clickhouse.replace_partition(client: Client, partition_key: str, table: pa.Table, run_id: str) -> int` and `count_partition(client: Client, partition_key: str) -> int`.
+- Assets `synthetic_postgres` and `synthetic_clickhouse`, with `deps=[synthetic_parquet]`, reading the object from the store with `parquet.read_table` and recording `dagster/row_count`.
 
 **Approach:**
 
-- Postgres, one transaction: `pg_advisory_xact_lock` on a hash of table and partition, delete, `COPY`. SQL lives in files.
-- ClickHouse: create `synthetic_round_trip__stg_<run id without hyphens>` as the target; insert; `REPLACE PARTITION` from staging, or `DROP PARTITION` when there are no rows (the documentation does not say what replacing from an absent partition does); drop staging in `finally`.
-- Both reject a key outside `PARTITIONS` before building any SQL.
+- **Who owns the transaction.** `replace_partition` never commits. It runs inside the caller's transaction, so the lock, the delete and the copy either all land or none do, and a test can roll the whole thing back. The asset opens `with engine.begin() as conn:` and commits by leaving the block.
+- **Postgres, one transaction, in this order:**
+  1. `SELECT pg_advisory_xact_lock(hashtextextended('synthetic_round_trip:' || :partition_key, 0))`. One stable key per table and partition, released by the transaction end, so nothing has to unlock on an error path. Do not use `hashtext`: it returns `integer`, and the one-argument lock takes `bigint`.
+  2. `DELETE FROM synthetic_round_trip WHERE partition_key = :partition_key`.
+  3. Copy the rows in. psycopg 3 does the copy, reached through the SQLAlchemy connection: `with conn.connection.driver_connection.cursor() as cur: with cur.copy("COPY synthetic_round_trip (partition_key, row_id, value) FROM STDIN") as cp: ...`, feeding `table.to_pylist()` row by row with `cp.write_row`. Text format, not binary: it needs no type oids and the values are a string and two integers.
+  4. Return the number of rows written, which is `table.num_rows`, not a cursor `rowcount`.
+  - The primary key `(partition_key, row_id)` stays as the backstop: with the lock removed, the concurrency test must fail on either a duplicate-key error or a wrong count.
+  - SQL lives in `sql/`, one statement per file, named after what it does: `lock_partition.sql`, `delete_partition.sql`, `copy_partition.sql`, `count_partition.sql`. Parameters are named (`:partition_key`) and bound by SQLAlchemy; no file interpolates a value.
+- **ClickHouse**, which needs no lock because `REPLACE PARTITION` is atomic:
+  1. Staging name `synthetic_round_trip__stg_<run id with hyphens removed>`, so two runs never share one. Create it with `CREATE TABLE IF NOT EXISTS <stg> AS synthetic_round_trip`, which copies the structure and the engine, then `TRUNCATE TABLE <stg>` — that is what makes a table left by a killed run harmless, and it is the mechanism `test_leftover_staging_table_does_not_block` exercises.
+  2. Insert with `client.insert_arrow(<stg>, table)`.
+  3. `ALTER TABLE synthetic_round_trip REPLACE PARTITION <quoted key> FROM <stg>` when the table has rows, `ALTER TABLE synthetic_round_trip DROP PARTITION <quoted key>` when it has none (the documentation does not say what replacing from an absent partition does). `partition_key` is a `String`, so the partition is named by its value in quotes, `'2000'`, not by a partition id.
+  4. `DROP TABLE IF EXISTS <stg>` in `finally`.
+  5. Return `table.num_rows`.
+- `count_partition` returns a plain `int` for one partition: `SELECT count() FROM ... WHERE partition_key = ...` on both sides.
+- Both reject a key outside `PARTITIONS` with `UnknownPartitionError` from `skeleton/parquet.py`, before any SQL is built, and before taking the lock.
 
 **Tests, for each store:**
 
@@ -263,10 +338,10 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 - `test_fewer_rows_leaves_only_new_rows`
 - `test_zero_rows_empties_partition`
 - `test_other_partition_untouched`
-- `test_concurrent_loads_keep_one_writer`: two threads with separate connections load 1,000 and 500 rows of one partition from a barrier, repeated 20 times; both succeed and the partition equals one input exactly.
-- `test_unknown_partition_rejected`
-- ClickHouse only: `test_leftover_staging_table_does_not_block`.
-- Asset level: `test_failed_check_runs_no_load` (neither load asset has a materialization).
+- `test_concurrent_loads_keep_one_writer`: two threads with separate connections load 1,000 and 500 rows of one partition from a `threading.Barrier`, repeated 20 times; neither raises and the partition count is exactly 1,000 or exactly 500, never a sum and never a mix of both values. Each thread opens its own connection from `pg_engine` and its own transaction: the `pg_session` savepoint fixture cannot be used here, because two threads must commit independently.
+- `test_unknown_partition_rejected`: `UnknownPartitionError`, and the partition that does exist is untouched.
+- ClickHouse only: `test_leftover_staging_table_does_not_block` — create `synthetic_round_trip__stg_<some run id>` by hand and put a row in it, then load that same run id; the load succeeds and the partition holds only its own rows.
+- Asset level: `test_failed_check_runs_no_load` — materialize the three assets together with `duplicate_row_ids=True` and `raise_on_error=False`; neither load asset has a materialization event, and both partitions' counts in the two stores are unchanged.
 
 **Verify the tests are real:** remove the advisory lock once; the concurrency test must fail. Restore it.
 
@@ -278,13 +353,13 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 
 **Produces:**
 
-- `ensure_counts_agree(counts: Mapping[str, int]) -> int` for the keys `parquet`, `postgres`, `clickhouse`, raising `CountMismatchError`.
-- `record_load(engine, dataset: str, partition_key: str, run_id: str, row_count: int) -> None`, an upsert on the unique key.
-- Asset `synthetic_load_record`, `deps` on both loads; it reads the three counts from the stores, not from upstream outputs.
-- Job `round_trip_job` over the four assets.
+- `ensure_counts_agree(counts: Mapping[str, int]) -> int` for exactly the keys `parquet`, `postgres`, `clickhouse`. It returns the single shared count, raises `CountMismatchError` when they differ — with every store and its count in the message, so the log says which store is behind — and raises it as well when a key is missing. Zero rows in all three is agreement, not a failure.
+- `record_load(conn: sqlalchemy.Connection, dataset: str, partition_key: str, run_id: str, row_count: int) -> None`: one `INSERT ... ON CONFLICT (dataset, partition_key, run_id) DO UPDATE SET row_count = excluded.row_count, completed_at = now()`, through the Postgres dialect's `insert(...).on_conflict_do_update(...)`. `completed_at` is refreshed on conflict: the row means "this is what the last attempt of this run loaded". `id` is left to the column default, so a retry keeps the id it already had.
+- Asset `synthetic_load_record`, `deps=[synthetic_postgres, synthetic_clickhouse]`. It takes the counts from the stores, never from upstream outputs: it reads the object with `parquet.read_table` for the `parquet` count and calls each `count_partition` for the other two. `run_id` is `context.run_id`, `dataset` is the `DATASET` constant, `partition_key` is `context.partition_key`. It records `dagster/row_count` too.
+- Job `round_trip_job = dg.define_asset_job("round_trip_job", selection=..., partitions_def=PARTITIONS_DEF)` over the four assets, so a run always carries one partition.
 
-- [ ] Unit: `test_counts_agree_returns_count`; `test_counts_disagree_raises`.
-- [ ] Integration: `test_round_trip_counts_per_partition` (both partitions, three stores, one row each); `test_second_run_adds_one_row_and_keeps_counts`; `test_same_run_id_upserts`; `test_failed_clickhouse_load_leaves_no_row` (point the resource at a missing database).
+- [ ] Unit: `test_counts_agree_returns_count`; `test_counts_disagree_raises` (the message names the disagreeing stores); `test_missing_store_raises`; `test_zero_everywhere_agrees`.
+- [ ] Integration: `test_round_trip_counts_per_partition` — materialize both partitions, then assert the count in each of the three stores per partition and one `dataset_runs` row per partition. `test_second_run_adds_one_row_and_keeps_counts` — a second materialization of one partition leaves the store counts equal and `dataset_runs` with two rows for that partition, because the run id differs. `test_same_run_id_upserts` — call `record_load` twice with the same triple and different row counts: one row, the later `row_count`, and a `completed_at` that moved. `test_failed_clickhouse_load_leaves_no_row` — materialize with the `clickhouse` resource configured to a database that does not exist, `raise_on_error=False`; the run fails, `synthetic_load_record` has no materialization and `dataset_runs` has no row for that run id.
 
 **Commit:** `feat(pipelines): record successful loads`
 
