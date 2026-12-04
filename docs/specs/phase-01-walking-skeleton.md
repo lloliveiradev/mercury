@@ -58,7 +58,7 @@ An empty pipeline runs end to end through the real tooling, locally and in CI, b
 
 ### 6. Control table
 
-- One SQLAlchemy model, `dataset_run`, and Alembic migrations for it and for the trivial asset's table.
+- One SQLAlchemy model, `DatasetRun`, mapped to the table `dataset_runs`. The table name is plural because it is a set of rows; the model name is singular because it is one row. Alembic migrates that table and the trivial asset's table.
 - A row holds at least the dataset, the partition, the Dagster run id, the row count and the completion time in UTC. It is unique per dataset, partition and run.
 - A row means a successful load: it is written last, only when both loads succeeded and their counts agree with the file. A failed run leaves no row; its history stays in Dagster.
 - A test applies the migrations to a clean database, twice, and checks that the models and the migrated schema agree.
@@ -136,10 +136,10 @@ make scan-secrets
 ```
 
 - The round trip passes in CI and locally with the same counts.
-- Materializing twice leaves the same data counts. `dataset_run` gains one row per successful run and partition.
+- Materializing twice leaves the same data counts. `dataset_runs` gains one row per successful run and partition.
 - With two runs of one partition launched together, the second stays queued until the first ends. Checked on the running stack and recorded in the pull request.
-- With the code location container killed in the middle of a run, the run ends as failed or canceled within the configured limit, no `dataset_run` row exists for it, and the partition runs again. Checked on the running stack and recorded in the pull request.
-- A failed ClickHouse load leaves no `dataset_run` row. A test covers it.
+- With the code location container killed in the middle of a run, the run ends as failed or canceled within the configured limit, no `dataset_runs` row exists for it, and the partition runs again. Checked on the running stack and recorded in the pull request.
+- A failed ClickHouse load leaves no `dataset_runs` row. A test covers it.
 - A new contributor can follow `CONTRIBUTING.md` and reach a green `make test` without asking.
 
 ## Pre-mortem
@@ -147,10 +147,10 @@ make scan-secrets
 The plan answers each item and adds its own.
 
 - **Repeats:** bootstrap, migrations, ClickHouse DDL and materialization run twice; `up` on existing volumes; `clean` followed by `bootstrap`.
-- **Interrupted runs:** a worker killed between the two loads leaves one store loaded and no `dataset_run` row; the rerun repairs it.
+- **Interrupted runs:** a worker killed between the two loads leaves one store loaded and no `dataset_runs` row; the rerun repairs it.
 - **Concurrency:** two materializations of one partition, through the queue and around it (tests that materialize in process do not pass through the queue); two builds of the dbt model, which has no partition and so no per-partition limit.
 - **Config defaults:** read every default from the images and tools actually used (ports, credentials, retention, run coordinator, run monitoring, concurrency); do not assume them. Host ports may collide with the spike stack.
-- **Side effects before and after load:** a failed ClickHouse load must not leave `dataset_run` claiming success; the control row is written last.
+- **Side effects before and after load:** a failed ClickHouse load must not leave `dataset_runs` claiming success; the control row is written last.
 - **Differences between local and CI:** same compose definitions, different CPU architecture and resources; flag any timing assumption.
 - **Python to JavaScript:** a Parquet file written by Python may use types or a compression the JavaScript reader does not support; integers and timestamps may not keep their value. The report check compares values, not only that the build succeeds.
 - **What the phase removes:** the hygiene-only CI and the unpinned `npx` Prettier are replaced. Nothing else is removed. The phase 02 spec decides whether the synthetic round trip stays as a smoke test.

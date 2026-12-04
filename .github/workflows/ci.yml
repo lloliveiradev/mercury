@@ -76,3 +76,20 @@ jobs:
       - run: uv python install
       - run: uv sync --all-packages
       - run: make test-unit
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26.13.1
+      - uses: pnpm/action-setup@v6.1.1
+      - run: cp .env.example .env
+      - run: uv python install
+      - run: uv sync --all-packages
+      - run: make bootstrap
+      - run: make test

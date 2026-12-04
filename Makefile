@@ -13,6 +13,14 @@ C_RST := \033[0m
 C_BLD := \033[1m
 C_CYN := \033[36m
 
+PYTHON := uv run python
+PIPELINES := apps/pipelines
+
+CHECK_DOCKER := command -v docker >/dev/null || { echo "docker not found. Install docker first."; exit 1; }
+CHECK_UV := command -v uv >/dev/null 2>&1 || { echo "uv not found. Install uv first."; exit 1; }
+CHECK_PNPM := command -v pnpm >/dev/null 2>&1 || { echo "pnpm not found. Install pnpm first."; exit 1; }
+CHECK_HOOKS := command -v lefthook >/dev/null 2>&1 || { echo "lefthook not found. Install lefthook first."; exit 1; }
+
 ##@ General
 .PHONY: help
 help: ## Show this help
@@ -24,7 +32,7 @@ help: ## Show this help
 ##@ Hygiene
 .PHONY: install-hooks
 install-hooks: ## Install git hooks (lefthook)
-	@command -v lefthook >/dev/null || { echo "lefthook not found. Install lefthook first."; exit 1; }
+	@$(CHECK_HOOKS)
 	lefthook install
 
 .PHONY: uninstall-hooks
@@ -38,34 +46,39 @@ scan-secrets: ## Scan the working tree and the history for secrets (gitleaks)
 
 .PHONY: docs-check
 docs-check: ## Check Markdown, YAML and JSON formatting (Prettier)
-	@command -v pnpm >/dev/null || { echo "pnpm not found. Install pnpm first."; exit 1; }
+	@$(CHECK_PNPM)
 	pnpm exec prettier --check "**/*.{md,yml,yaml,json}"
 
 .PHONY: docs-fmt
 docs-fmt: ## Format Markdown, YAML and JSON (Prettier)
-	@command -v pnpm >/dev/null || { echo "pnpm not found. Install pnpm first."; exit 1; }
+	@$(CHECK_PNPM)
 	pnpm exec prettier --write "**/*.{md,yml,yaml,json}"
 
 .PHONY: lint
 lint: ## Run linting (Ruff)
-	@command -v uv >/dev/null 2>&1 || { echo "uv not found. Install uv first."; exit 1; }
+	@$(CHECK_UV)
 	uv run ruff check .
 	uv run ruff format --check .
 
 .PHONY: typecheck
 typecheck: ## Run type checking (Pyright)
-	@command -v uv >/dev/null 2>&1 || { echo "uv not found. Install uv first."; exit 1; }
+	@$(CHECK_UV)
 	uv run pyright
 
 .PHONY: test-unit
 test-unit: ## Run unit tests
-	@command -v uv >/dev/null 2>&1 || { echo "uv not found. Install uv first."; exit 1; }
+	@$(CHECK_UV)
 	uv run pytest -m "not integration"
 
 .PHONY: test-integration
 test-integration: ## Run integration tests
-	@command -v uv >/dev/null 2>&1 || { echo "uv not found. Install uv first."; exit 1; }
+	@$(CHECK_UV)
 	uv run pytest -m integration
+
+.PHONY: test
+test: ## Run all tests
+	@$(CHECK_UV)
+	uv run pytest
 
 .PHONY: validate ## Validate the project, only these targets for now (phase 1)
 validate: lint typecheck test-unit docs-check scan-secrets
@@ -77,7 +90,7 @@ COMPOSE := docker compose --env-file .env -f infra/docker/compose.yaml
 
 .PHONY: up
 up: ## Start the local stack
-	@command -v docker >/dev/null || { echo "docker not found. Install docker first."; exit 1; }
+	@$(CHECK_DOCKER)
 	@test -f .env || { echo ".env not found. Copy .env.example to .env."; exit 1; }
 	$(COMPOSE) up -d postgres --build --wait
 	@set -a && . ./.env && set +a && \
@@ -92,7 +105,7 @@ up: ## Start the local stack
 
 .PHONY: down
 down: ## Stop the local stack
-	@command -v docker >/dev/null || { echo "docker not found. Install docker first."; exit 1; }
+	@$(CHECK_DOCKER)
 	$(COMPOSE) down
 
 .PHONY: restart ## Restart the local stack
@@ -100,5 +113,42 @@ restart: down up
 
 .PHONY: clean
 clean: ## Clean the local stack
-	@command -v docker >/dev/null || { echo "docker not found. Install docker first."; exit 1; }
+	@$(CHECK_DOCKER)
 	$(COMPOSE) down -v
+
+##@ Database
+.PHONY: migrate
+migrate: ## Apply pending Postgres migrations
+	@$(CHECK_UV)
+	@echo "1. Applying Postgres migrations:"
+	@echo "Last database revision:"
+	@cd $(PIPELINES) && uv run alembic -c alembic.ini heads
+	@cd $(PIPELINES) && uv run alembic -c alembic.ini upgrade head
+	@echo "Current database revision:"
+	@cd $(PIPELINES) && uv run alembic -c alembic.ini heads
+	@echo "2. Applying Clickhouse DDLs:"
+	@cd $(PIPELINES) && $(PYTHON) -m mercury.clickhouse.apply_ddl
+	@echo "✅ Applied all migrations and DDLs"
+
+
+.PHONY: bootstrap
+bootstrap: ## Bootstrap the local stack
+	@$(CHECK_DOCKER)
+	@$(CHECK_UV)
+	@$(CHECK_PNPM)
+	@test -f .env || cp .env.example .env || { echo "❌ Failed to copy .env.example to .env"; exit 1; }
+	@for var in $$(cat .env.example | grep -v "^#" | cut -d "=" -f 1); do \
+		if ! grep -q "^$$var=" .env; then \
+			echo "❌ Missing variable: $$var in .env" && exit 1; \
+		fi; \
+	done;
+	@echo "> Initializing local stack"
+	@uv sync --all-packages && echo "✅ Installed Python dependencies"
+	@pnpm install --frozen-lockfile && echo "✅ Installed Node packages"
+## skip lefthook if CI is defined
+	@if [ -z "$$CI" ]; then \
+		$(CHECK_HOOKS) && lefthook install || echo "✅ Git hooks already installed"; \
+	fi;
+	@make up && echo "✅ Started Containers"
+	@$(PYTHON) -m tools.stack.create_bucket && echo "✅ Created S3 bucket"
+	@make migrate && echo "✅ Applied migrations"

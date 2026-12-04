@@ -111,7 +111,7 @@ Not protected: tests and commands that materialize in process pass through neith
 
 ### Side effects before and after commit
 
-The object write is visible at once. The two loads commit independently and may run in parallel. The control row comes last. If one load fails, one store holds the new partition and the other the old one, and **an older success row for that partition may still exist**. A `dataset_run` row is history, not proof of the current state of the stores. The rerun repairs both. Phase 05 must not read "latest success" as "current".
+The object write is visible at once. The two loads commit independently and may run in parallel. The control row comes last. If one load fails, one store holds the new partition and the other the old one, and **an older success row for that partition may still exist**. A `dataset_runs` row is history, not proof of the current state of the stores. The rerun repairs both. Phase 05 must not read "latest success" as "current".
 
 ### Config defaults, read from code or documentation
 
@@ -204,19 +204,19 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 - `PostgresSettings(host, port, user, password, database)` with `sqlalchemy_url() -> str`; `ClickHouseSettings(host, port, user, password, database)`; `S3Settings(endpoint_url, access_key_id, secret_access_key, bucket)`; `Settings(postgres, clickhouse, s3)`.
 - `load_settings(environ: Mapping[str, str]) -> Settings`, raising `MissingSettingsError(names: list[str])`.
 - `apply_ddl(client, directory: Path) -> list[str]`, returning the applied file names in order.
-- Table `dataset_run`: `id` identity primary key; `dataset`, `partition_key`, `run_id` text; `row_count` bigint; `completed_at` timestamptz with a server default; unique on `(dataset, partition_key, run_id)`. ORM model `DatasetRun`.
+- Table `dataset_runs`: `id` uuidv7 primary key; `dataset`, `partition_key`, `run_id` text; `row_count` bigint; `completed_at` timestamptz with a server default; unique on `(dataset, partition_key, run_id)`. ORM model `DatasetRun`. The table name is plural; the model name is singular.
 - Table `synthetic_round_trip` in both stores: `partition_key` text, `row_id` and `value` 64-bit integers. Postgres primary key `(partition_key, row_id)`, declared as a Core `Table` in the same metadata. ClickHouse `MergeTree`, `PARTITION BY partition_key`, `ORDER BY row_id`.
 - Fixtures `settings` (test databases `mercury_test` and bucket `mercury-test`, schema applied, dropped at the end).
 - Targets `migrate`, `bootstrap`, `test` and `test-integration`.
 
-- [ ] Tests first: `test_load_settings_reads_all_values`; `test_load_settings_lists_every_missing_name` (remove two variables, both are in `names`).
-- [ ] Settings use frozen dataclasses. No default values.
-- [ ] Migrations: one creates the `postgis` extension, one `dataset_run`, one the synthetic table. `env.py` takes the URL from `load_settings` and excludes `spatial_ref_sys`.
-- [ ] One statement per ClickHouse file, with `IF NOT EXISTS` and no database name.
-- [ ] `create_bucket.py` is idempotent and uses path-style addressing.
-- [ ] `make migrate` and `make bootstrap`: copy `.env` only when missing, check it against `.env.example`, `uv sync --all-packages`, `pnpm install --frozen-lockfile`, install hooks (skipped when `CI` is set), `up`, create the bucket, `migrate`. Host scripts run with `uv run --env-file .env`.
-- [ ] Integration tests: `test_migrations_apply_twice`; `test_models_match_migrated_schema` (Alembic `check` finds nothing); `test_postgis_is_installed`; `test_clickhouse_ddl_applies_twice`.
-- [ ] CI job `integration`: copy `.env.example` to `.env`, `make bootstrap`, `make test`.
+- [x] Tests first: `test_load_settings_reads_all_values`; `test_load_settings_lists_every_missing_name` (remove two variables, both are in `names`).
+- [x] Settings use frozen dataclasses. No default values.
+- [x] Migrations: one creates the `postgis` extension, the next creates `dataset_runs` and the synthetic table. `env.py` takes the URL from `load_settings` and excludes `spatial_ref_sys`.
+- [x] One statement per ClickHouse file, with `IF NOT EXISTS` and no database name.
+- [x] `create_bucket.py` is idempotent and uses path-style addressing.
+- [x] `make migrate` and `make bootstrap`: copy `.env` only when missing, check it against `.env.example`, `uv sync --all-packages`, `pnpm install --frozen-lockfile`, install hooks (skipped when `CI` is set), `up`, create the bucket, `migrate`. Host scripts run with `uv run --env-file .env`.
+- [x] Integration tests: `test_migrations_apply_twice`; `test_models_match_migrated_schema` (Alembic `check` finds nothing); `test_postgis_is_installed`; `test_clickhouse_ddl_applies_twice`.
+- [x] CI job `integration`: copy `.env.example` to `.env`, `make bootstrap`, `make test`.
 
 **Verify:** `make clean && make bootstrap && make bootstrap && make test` passes; `.env` is unchanged by the second run.
 
@@ -319,7 +319,7 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 
 - The instance page shows the limits and run monitoring.
 - Launch one partition twice from the UI: the second stays `QUEUED`.
-- Add a temporary sleep in a load, `docker compose kill dagster-code` mid-run, start it again: the run fails within about 330 s, no `dataset_run` row exists for it, and the partition runs again. Remove the sleep.
+- Add a temporary sleep in a load, `docker compose kill dagster-code` mid-run, start it again: the run fails within about 330 s, no `dataset_runs` row exists for it, and the partition runs again. Remove the sleep.
 
 **Commit:** `feat(infra): run dagster in the local stack`
 

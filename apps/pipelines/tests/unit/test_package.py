@@ -13,6 +13,7 @@ IMPORTS = [
     "alembic",
     "pyarrow",
     "boto3",
+    "uuid_utils",
 ]
 
 PINNED = {
@@ -26,6 +27,7 @@ PINNED = {
     "alembic": "1.20.1",
     "pyarrow": "26.0.1",
     "boto3": "1.44.13",
+    "uuid_utils": "1.3.0",
 }
 
 
