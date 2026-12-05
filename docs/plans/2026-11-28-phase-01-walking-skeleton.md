@@ -297,9 +297,9 @@ The asset:
 
 Tests:
 
-- [ ] Unit: `test_build_table_is_deterministic` (two calls give equal tables); `test_zero_rows_keeps_schema` (`rows=0`, `table.schema == SCHEMA`); `test_object_key_is_stable_per_partition`; `test_build_table_rejects_unknown_partition`; `test_duplicate_row_ids_keeps_row_count`.
-- [ ] Unit: `test_definitions_import_without_env` — with every Mercury variable removed from `os.environ` (`monkeypatch.delenv`), `importlib.import_module("mercury.definitions")` succeeds and `dg.Definitions` validates. This is the test that holds the task 3 follow-up in place.
-- [ ] Integration, with `s3_client`: `test_writes_one_object_per_partition` — materialize one partition twice through `dg.materialize([synthetic_parquet], partition_key=..., resources=...)`; `list_objects_v2` under the partition prefix returns exactly one key. `test_check_fails_on_duplicate_ids` — materialize with `run_config` setting `duplicate_row_ids=True` and `raise_on_error=False`; the result's check for `row_ids_unique` has `passed is False`.
+- [x] Unit: `test_build_table_is_deterministic` (two calls give equal tables); `test_zero_rows_keeps_schema` (`rows=0`, `table.schema == SCHEMA`); `test_object_key_is_stable_per_partition`; `test_build_table_rejects_unknown_partition`; `test_duplicate_row_ids_keeps_row_count`.
+- [x] Unit: `test_definitions_import_without_env` — with every Mercury variable removed from `os.environ` (`monkeypatch.delenv`), `importlib.import_module("mercury.definitions")` succeeds and `dg.Definitions` validates. This is the test that holds the task 3 follow-up in place.
+- [x] Integration, with `s3_client`: `test_writes_one_object_per_partition` — materialize one partition twice through `dg.materialize([synthetic_parquet], partition_key=..., resources=...)`; `list_objects_v2` under the partition prefix returns exactly one key. `test_check_fails_on_duplicate_ids` — materialize with `run_config` setting `duplicate_row_ids=True` and `raise_on_error=False`; the result's check for `row_ids_unique` has `passed is False`.
 
 **Commit:** `feat(pipelines): write the synthetic parquet asset`
 

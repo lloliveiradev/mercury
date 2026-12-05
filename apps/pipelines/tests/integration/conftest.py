@@ -9,6 +9,7 @@ from alembic.config import Config
 from botocore.config import Config as BotoConfig
 from mercury.clickhouse.apply_ddl import apply_ddl
 from mercury.db.models import Base
+from mercury.resources import ObjectStoreResource
 from mercury.settings import load_settings
 from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.engine import URL
@@ -182,13 +183,29 @@ def s3_client():
         aws_secret_access_key=s3_settings["secret_key"],
         config=BotoConfig(s3={"addressing_style": "path"}),
     )
-    client.create_bucket(Bucket=S3_BUCKET)
-    yield client
-    resp = client.list_objects_v2(Bucket=S3_BUCKET)
-    objects = resp.get("Contents", [])
-    if len(objects) > 0:
-        client.delete_objects(
-            Bucket=S3_BUCKET,
-            Delete={"Objects": [{"Key": obj["Key"]} for obj in objects]},
-        )
-    client.delete_bucket(Bucket=S3_BUCKET)
+    try:
+        client.create_bucket(Bucket=S3_BUCKET)
+    except client.exceptions.BucketAlreadyOwnedByYou:
+        pass
+    try:
+        yield client
+    finally:
+        resp = client.list_objects_v2(Bucket=S3_BUCKET)
+        objects = resp.get("Contents", [])
+        if len(objects) > 0:
+            client.delete_objects(
+                Bucket=S3_BUCKET,
+                Delete={"Objects": [{"Key": obj["Key"]} for obj in objects]},
+            )
+        client.delete_bucket(Bucket=S3_BUCKET)
+
+
+@pytest.fixture(scope="session")
+def s3_resource(s3_client) -> ObjectStoreResource:
+    s3_settings = load_settings(os.environ).s3.__dict__
+    return ObjectStoreResource(
+        endpoint=s3_settings["endpoint"],
+        access_key=s3_settings["access_key"],
+        secret_key=s3_settings["secret_key"],
+        bucket=S3_BUCKET,
+    )
