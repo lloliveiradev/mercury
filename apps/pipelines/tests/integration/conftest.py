@@ -3,17 +3,34 @@ from collections.abc import Generator
 from pathlib import Path
 
 import boto3
+import clickhouse_connect as chn
 import pytest
 from alembic import command
 from alembic.config import Config
 from botocore.config import Config as BotoConfig
+from clickhouse_connect.driver.client import Client
 from mercury.clickhouse.apply_ddl import apply_ddl
 from mercury.db.models import Base
-from mercury.resources import ObjectStoreResource
-from mercury.settings import load_settings
-from sqlalchemy import Connection, Engine, create_engine, text
+from mercury.resources import ClickHouseResource, ObjectStoreResource, PostgresResource
+from mercury.settings import (
+    ClickhouseSettings,
+    PostgresSettings,
+    Settings,
+    load_settings,
+)
+from sqlalchemy import Connection, Engine, NullPool, create_engine, text
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session, sessionmaker
+
+
+@pytest.fixture(scope="session")
+def settings() -> Settings:
+    env = os.environ.copy()
+    env["POSTGRES_DB"] = f"{env['POSTGRES_DB']}_test"
+    env["CLICKHOUSE_DB"] = f"{env['CLICKHOUSE_DB']}_test"
+    env["S3_BUCKET"] = f"{env['S3_BUCKET']}-test"
+    return load_settings(env)
+
 
 # ==============================================================================
 # POSTGRES SETUP
@@ -74,11 +91,8 @@ def alembic_cfg(pg_test_url: URL) -> Config:
 @pytest.fixture(scope="session")
 def pg_engine(alembic_cfg: Config, pg_test_url: URL) -> Generator[Engine]:
     """Create the Engine and apply all tables (ORM + Core) via Base.metadata."""
-    engine = create_engine(pg_test_url)
-
-    # Create all tables registered in Base.metadata (ORM + Core Tables)
+    engine = create_engine(pg_test_url, poolclass=NullPool)
     command.upgrade(alembic_cfg, "head")
-    # Base.metadata.create_all(engine)
 
     try:
         yield engine
@@ -107,6 +121,18 @@ def pg_session(pg_engine: Engine) -> Generator[Session]:
         session.close()
         transaction.rollback()
         connection.close()
+
+
+@pytest.fixture(scope="session")
+def pg_resource(settings: Settings) -> PostgresResource:
+    pg_settings: PostgresSettings = settings.postgres
+    return PostgresResource(
+        host=str(pg_settings.host),
+        port=pg_settings.port or 5432,
+        user=str(pg_settings.user),
+        password=str(pg_settings.password),
+        db=str(pg_settings.db),
+    )
 
 
 # ==============================================================================
@@ -165,6 +191,42 @@ def ch_conn(ch_engine: Engine) -> Generator[Connection]:
             tables = conn.execute(text("SHOW TABLES")).scalars().all()
             for table in tables:
                 conn.execute(text(f"TRUNCATE TABLE IF EXISTS {table}"))
+
+
+@pytest.fixture(scope="session")
+def ch_client(ch_engine: Engine) -> Generator[Client]:
+    """
+    A native clickhouse_connect client bound to the same test database and
+    schema that `ch_engine` already created and migrated via `apply_ddl`.
+    Depending on `ch_engine` keeps there being a single owner of that
+    database's lifecycle and schema (Int64 columns, per the DDL), instead of
+    a second fixture recreating it with a different, incompatible schema.
+    """
+    base_ch = load_settings(os.environ).clickhouse
+    test_db = f"{base_ch.db}_test"
+    client = chn.get_client(
+        host=base_ch.host,
+        port=base_ch.port,
+        username=base_ch.user,
+        password=str(base_ch.password),
+        database=test_db,
+    )
+    try:
+        yield client
+    finally:
+        client.close()
+
+
+@pytest.fixture(scope="session")
+def ch_resource(settings: Settings) -> ClickHouseResource:
+    ch_settings: ClickhouseSettings = settings.clickhouse
+    return ClickHouseResource(
+        host=str(ch_settings.host),
+        port=ch_settings.port or 8123,
+        user=str(ch_settings.user),
+        password=str(ch_settings.password),
+        db=str(ch_settings.db),
+    )
 
 
 # ==============================================================================
