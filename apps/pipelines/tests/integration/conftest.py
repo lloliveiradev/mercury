@@ -124,14 +124,14 @@ def pg_session(pg_engine: Engine) -> Generator[Session]:
 
 
 @pytest.fixture(scope="session")
-def pg_resource(settings: Settings) -> PostgresResource:
+def pg_resource(pg_engine: Engine, settings: Settings) -> PostgresResource:
     pg_settings: PostgresSettings = settings.postgres
     return PostgresResource(
-        host=str(pg_settings.host),
-        port=pg_settings.port or 5432,
-        user=str(pg_settings.user),
-        password=str(pg_settings.password),
-        db=str(pg_settings.db),
+        host=pg_settings.host,
+        port=pg_settings.port,
+        user=pg_settings.user,
+        password=pg_settings.password,
+        db=pg_settings.db,
     )
 
 
@@ -208,7 +208,7 @@ def ch_client(ch_engine: Engine) -> Generator[Client]:
         host=base_ch.host,
         port=base_ch.port,
         username=base_ch.user,
-        password=str(base_ch.password),
+        password=base_ch.password,
         database=test_db,
     )
     try:
@@ -218,14 +218,14 @@ def ch_client(ch_engine: Engine) -> Generator[Client]:
 
 
 @pytest.fixture(scope="session")
-def ch_resource(settings: Settings) -> ClickHouseResource:
+def ch_resource(ch_client: Client, settings: Settings) -> ClickHouseResource:
     ch_settings: ClickhouseSettings = settings.clickhouse
     return ClickHouseResource(
-        host=str(ch_settings.host),
-        port=ch_settings.port or 8123,
-        user=str(ch_settings.user),
-        password=str(ch_settings.password),
-        db=str(ch_settings.db),
+        host=ch_settings.host,
+        port=ch_settings.port,
+        user=ch_settings.user,
+        password=ch_settings.password,
+        db=ch_settings.db,
     )
 
 

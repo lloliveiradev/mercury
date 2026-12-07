@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy.engine import URL
@@ -7,11 +7,11 @@ from sqlalchemy.engine import URL
 
 @dataclass(frozen=True)
 class PostgresSettings:
-    host: str | None
-    port: int | None
-    user: str | None
-    password: str | None
-    db: str | None
+    host: str
+    port: int
+    user: str
+    password: str = field(repr=False)
+    db: str
 
     @property
     def sqlalchemy_url(self) -> URL:
@@ -27,11 +27,11 @@ class PostgresSettings:
 
 @dataclass(frozen=True)
 class ClickhouseSettings:
-    host: str | None
-    port: int | None
-    user: str | None
-    password: str | None
-    db: str | None
+    host: str
+    port: int
+    user: str
+    password: str = field(repr=False)
+    db: str
 
     @property
     def sqlalchemy_url(self) -> URL:
@@ -48,10 +48,10 @@ class ClickhouseSettings:
 
 @dataclass(frozen=True)
 class S3Settings:
-    endpoint: str | None
-    access_key: str | None
-    secret_key: str | None
-    bucket: str | None
+    endpoint: str
+    access_key: str
+    secret_key: str = field(repr=False)
+    bucket: str
 
 
 @dataclass(frozen=True)
@@ -126,24 +126,24 @@ def load_settings(environ: Mapping[str, str | None]) -> Settings:
 
     settings = Settings(
         postgres=PostgresSettings(
-            host=validated.get("POSTGRES_HOST"),
-            port=validated.get("POSTGRES_PORT"),
-            user=validated.get("POSTGRES_USER"),
-            password=validated.get("POSTGRES_PASSWORD"),
-            db=validated.get("POSTGRES_DB"),
+            host=validated["POSTGRES_HOST"],
+            port=validated["POSTGRES_PORT"],
+            user=validated["POSTGRES_USER"],
+            password=validated["POSTGRES_PASSWORD"],
+            db=validated["POSTGRES_DB"],
         ),
         clickhouse=ClickhouseSettings(
-            host=validated.get("CLICKHOUSE_HOST"),
-            port=validated.get("CLICKHOUSE_PORT"),
-            user=validated.get("CLICKHOUSE_USER"),
-            password=validated.get("CLICKHOUSE_PASSWORD"),
-            db=validated.get("CLICKHOUSE_DB"),
+            host=validated["CLICKHOUSE_HOST"],
+            port=validated["CLICKHOUSE_PORT"],
+            user=validated["CLICKHOUSE_USER"],
+            password=validated["CLICKHOUSE_PASSWORD"],
+            db=validated["CLICKHOUSE_DB"],
         ),
         s3=S3Settings(
-            endpoint=validated.get("S3_ENDPOINT_URL"),
-            access_key=validated.get("S3_ACCESS_KEY_ID"),
-            secret_key=validated.get("S3_SECRET_ACCESS_KEY"),
-            bucket=validated.get("S3_BUCKET"),
+            endpoint=validated["S3_ENDPOINT_URL"],
+            access_key=validated["S3_ACCESS_KEY_ID"],
+            secret_key=validated["S3_SECRET_ACCESS_KEY"],
+            bucket=validated["S3_BUCKET"],
         ),
     )
 

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import datetime
 from uuid import UUID
 
 import uuid_utils
@@ -50,7 +50,6 @@ class DatasetRun(Base):
     row_count: Mapped[int] = mapped_column(BIGINT, nullable=False)
     completed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(UTC),
         server_default=func.now(),
     )
 
