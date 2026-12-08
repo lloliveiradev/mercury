@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: clickhouse
+    schema: "{{ env_var('CLICKHOUSE_DB') }}"
+    tables:
+      - name: synthetic_round_trip
+        columns:
+          - name: partition_key
+            data_type: 'String'
+          - name: row_id
+            data_type: 'Int64'
+          - name: value
+            data_type: 'Int64'
+        config:
+          meta:
+            dagster:
+              asset_key: ['synthetic_clickhouse']

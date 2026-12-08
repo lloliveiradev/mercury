@@ -1,0 +1,12 @@
+models:
+  - name: synthetic_partition_counts
+    description: 'Counts of synthetic partitions'
+    columns:
+      - name: partition_key
+        description: 'The key of the partition'
+        data_type: 'String'
+        data_tests:
+          - unique
+      - name: row_count
+        description: 'The count of rows in the partition'
+        data_type: 'Int64'

@@ -13,8 +13,11 @@ C_RST := \033[0m
 C_BLD := \033[1m
 C_CYN := \033[36m
 
-PYTHON := uv run --env-file .env python
-ALEMBIC := uv run --env-file ../../.env alembic -c alembic.ini
+UV := uv run
+UV_ENV := $(UV) --env-file .env
+PYTHON := $(UV_ENV) python
+ALEMBIC := $(UV) --env-file ../../.env alembic -c alembic.ini
+DBT := $(UV) --env-file ../../../.env dbt
 PIPELINES := apps/pipelines
 
 CHECK_DOCKER := command -v docker >/dev/null || { echo "docker not found. Install docker first."; exit 1; }
@@ -58,28 +61,31 @@ docs-fmt: ## Format Markdown, YAML and JSON (Prettier)
 .PHONY: lint
 lint: ## Run linting (Ruff)
 	@$(CHECK_UV)
-	uv run ruff check .
-	uv run ruff format --check .
+	$(UV) ruff check .
+	$(UV) ruff format --check .
 
 .PHONY: typecheck
 typecheck: ## Run type checking (Pyright)
 	@$(CHECK_UV)
-	uv run pyright
+	$(UV) pyright
 
 .PHONY: test-unit
 test-unit: ## Run unit tests
 	@$(CHECK_UV)
-	uv run pytest -m "not integration"
+	@cd $(PIPELINES)/dbt && $(DBT) parse
+	$(UV) pytest -m "not integration"
 
 .PHONY: test-integration
 test-integration: ## Run integration tests
 	@$(CHECK_UV)
-	uv run --env-file .env pytest -m integration
+	@cd $(PIPELINES)/dbt && $(DBT) parse
+	$(UV_ENV) pytest -m integration
 
 .PHONY: test
 test: ## Run all tests
 	@$(CHECK_UV)
-	uv run --env-file .env pytest
+	@cd $(PIPELINES)/dbt && $(DBT) parse
+	$(UV_ENV) pytest
 
 .PHONY: validate ## Validate the project, only these targets for now (phase 1)
 validate: lint typecheck test-unit docs-check scan-secrets

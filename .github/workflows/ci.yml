@@ -73,6 +73,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
+      - run: cp .env.example .env
       - run: uv python install
       - run: uv sync --all-packages
       - run: make test-unit

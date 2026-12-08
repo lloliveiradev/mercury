@@ -19,8 +19,8 @@ IMPORTS = [
 PINNED = {
     "dbt-core": "1.12.7",
     "dbt-clickhouse": "1.10.4",
-    "dagster": "1.13.31",
-    "dagster-dbt": "0.29.31",
+    "dagster": "1.13.32",
+    "dagster-dbt": "0.29.32",
     "clickhouse-connect": "1.13.0",
     "psycopg": "3.3.9",
     "sqlalchemy": "2.1.9",

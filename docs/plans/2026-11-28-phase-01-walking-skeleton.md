@@ -33,7 +33,7 @@ Checked on 2026-11-28. Check again before pinning.
 | ClickHouse image                     | `clickhouse/clickhouse-server:26.8.50.9-alpine` |
 | SeaweedFS image                      | `chrislusf/seaweedfs:4.55`                      |
 | Python image                         | `python:3.13.18-slim-trixie`                    |
-| Dagster / integrations               | 1.13.31 / 0.29.31                               |
+| Dagster / integrations               | 1.13.32 / 0.29.32 (bumped in task 7)            |
 | dbt-core / dbt-clickhouse            | 1.12.7 / 1.10.4                                 |
 | clickhouse-connect                   | 1.13.0                                          |
 | psycopg / SQLAlchemy                 | 3.3.9 / 2.1.9                                   |
@@ -82,7 +82,7 @@ apps/pipelines/
     db/                        models.py, migrations/
     clickhouse/                apply_ddl.py, ddl/*.sql
     sql/                       Postgres load SQL
-    skeleton/                  parquet.py, load_postgres.py, load_clickhouse.py, record.py, assets.py
+    skeleton/                  parquet.py, load_postgres.py, load_clickhouse.py, record.py, assets.py, definitions.py
   tests/unit/  tests/integration/
 apps/web/                      Next.js with Fumadocs
 infra/docker/                  compose.yaml, postgres/Dockerfile, dagster/dagster.yaml, dagster/workspace.yaml
@@ -362,10 +362,10 @@ Two review passes were needed: the first found a crash the first implementation 
 
 - [x] **The asset passed the wrong object to the loader.** `synthetic_postgres` called `lpg.replace_partition(engine, ...)` with the `Engine` itself, not a `Connection`. SQLAlchemy 2.1 removed `Engine.execute()`, so materializing the asset for real raised `AttributeError` on the first statement. No test caught it: `test_failed_check_runs_no_load` never reaches the loader, because the blocking check stops the run first, and the loader-level tests call `replace_partition` with a `Connection`/`Engine` they already manage correctly themselves.
 - [x] **The first fix traded a loud crash for a silent one.** Changed to `conn = engine.connect()` ... `conn.close()`, with no `.commit()`. A `Connection` closed with an open transaction rolls it back; the asset still returned the right row count, because it reads inside its own uncommitted transaction, but left nothing behind once it closed. Fixed to `with engine.begin() as conn:`, which is what the "Who owns the transaction" rule already said above — the rule was right, nothing enforced it. Verified by materializing `synthetic_postgres` directly against the test database and reading the count back through a second, independent connection.
-- [x] **ClickHouse SQL addressed a hardcoded database, `mercury_test`.** `_create_and_clean_stg`, `_replace_or_drop_partition` and `count_partition` all referenced `mercury_test.synthetic_round_trip` literally. The client already carries the right database (`ClickHouseResource.client()` sets it); in any environment where `CLICKHOUSE_DB` is not literally `mercury_test` — everywhere outside this one test fixture's name — the asset would fail. Fixed to address `synthetic_round_trip` unqualified, as this task's own SQL sketches above already showed.
+- [x] **ClickHouse SQL addressed a hardcoded database,** `mercury_test`**.** `_create_and_clean_stg`, `_replace_or_drop_partition` and `count_partition` all referenced `mercury_test.synthetic_round_trip` literally. The client already carries the right database (`ClickHouseResource.client()` sets it); in any environment where `CLICKHOUSE_DB` is not literally `mercury_test` — everywhere outside this one test fixture's name — the asset would fail. Fixed to address `synthetic_round_trip` unqualified, as this task's own SQL sketches above already showed.
 - [x] **The staging table name never carried the real run id.** `replace_partition` took an optional `stg_name`, generated from a fresh random UUID when absent, and the asset never passed one. A worker killed mid-load would leave a staging table no retry could ever find again by name, defeating the point of naming it after the run. Fixed to the signature this task already specifies above (`run_id: str`, no default), wired from `context.run_id`.
 - [x] **A second, parallel ClickHouse test fixture reinvented the schema.** `ch_client` created its own `<db>_test` database and its own `synthetic_round_trip` table with `String` columns, instead of depending on `ch_engine` (task 3), which already owns that database and applies the real DDL (`Int64`). Because pytest resolves session fixtures in file-collection order and `test_load_clickhouse.py` collects before `test_schema.py`, the wrong-typed table was created first and the real DDL's `CREATE TABLE IF NOT EXISTS` silently no-opped against it — the ClickHouse load tests ran green against a schema that cannot exist in any real environment, and `test_clickhouse_ddl_applies_twice` could not catch it, because it only compares the file names `apply_ddl` returns, not column types. Fixed by making `ch_client` depend on `ch_engine` and open a native client on the same already-migrated database, instead of creating its own.
-- [x] **Three Postgres tests committed through the `pg_session` savepoint fixture.** `conn.commit()` on a connection obtained from `pg_session` deassociates the savepoint (`SAWarning: transaction already deassociated from connection`) and persists data for real instead of letting the fixture roll it back on teardown. Three tests then depended on that leaked state and on running in file-definition order — `test_fewer_rows_leaves_only_new_rows` asserted a starting count of 100 it never loaded itself, only true because an earlier test had quietly committed it. Rewritten so each test sets up its own starting state and never commits, matching the self-contained pattern `test_load_clickhouse.py` already used.
+- [x] **Three Postgres tests committed through the** `pg_session` **savepoint fixture.** `conn.commit()` on a connection obtained from `pg_session` deassociates the savepoint (`SAWarning: transaction already deassociated from connection`) and persists data for real instead of letting the fixture roll it back on teardown. Three tests then depended on that leaked state and on running in file-definition order — `test_fewer_rows_leaves_only_new_rows` asserted a starting count of 100 it never loaded itself, only true because an earlier test had quietly committed it. Rewritten so each test sets up its own starting state and never commits, matching the self-contained pattern `test_load_clickhouse.py` already used.
 
 **What the fixes settled, for the next task that touches these loaders:**
 
@@ -391,10 +391,10 @@ Two review passes were needed: the first found a crash the first implementation 
 
 **As built, differing from the text above:**
 
-- **`context.run.run_id`, not `context.run_id`.** `run_id` on the execution context is deprecated in the pinned Dagster. `synthetic_clickhouse` (task 5) and `synthetic_load_record` read the run id from `context.run.run_id`. Wherever this plan writes `context.run_id`, read `context.run.run_id`.
-- **`round_trip_job` has no `partitions_def`.** That parameter of `define_asset_job` is deprecated: the job takes its partitioning from the selected assets. All four assets therefore declare `partitions_def=PARTITIONS_DEF`, which also records each materialization against its partition.
-- **`completed_at` has one clock.** The model had both a Python `default` and a `server_default`, so the insert stored the host time and the upsert stored the database transaction time, and on a retry `completed_at` could move backwards. The Python default was dropped and the server default kept. `test_same_run_id_upserts` runs each `record_load` in its own transaction and asserts that `completed_at` grew.
-- **`round_trip_job` is not in `definitions.py`.** The plan asked for the job without saying where it is registered or how it is tested. It lives in `skeleton/assets.py`, and `definitions.py`, which is the product code location, does not take skeleton jobs. This is a plan defect, not an implementation gap. Task 8 must decide how the Dagster services load the skeleton (a separate code location or module in `workspace.yaml`) before `materialize.py` can submit `round_trip_job`. Task 8 must also decide which test proves the job resolves in that location.
+- `context.run.run_id`**, not** `context.run_id`**.** `run_id` on the execution context is deprecated in the pinned Dagster. `synthetic_clickhouse` (task 5) and `synthetic_load_record` read the run id from `context.run.run_id`. Wherever this plan writes `context.run_id`, read `context.run.run_id`.
+- `round_trip_job` **has no** `partitions_def`**.** That parameter of `define_asset_job` is deprecated: the job takes its partitioning from the selected assets. All four assets therefore declare `partitions_def=PARTITIONS_DEF`, which also records each materialization against its partition.
+- `completed_at` **has one clock.** The model had both a Python `default` and a `server_default`, so the insert stored the host time and the upsert stored the database transaction time, and on a retry `completed_at` could move backwards. The Python default was dropped and the server default kept. `test_same_run_id_upserts` runs each `record_load` in its own transaction and asserts that `completed_at` grew.
+- `round_trip_job` **is not in** `definitions.py`**.** The plan asked for the job without saying where it is registered or how it is tested. It lives in `skeleton/assets.py`, and `definitions.py`, which is the product code location, does not take skeleton jobs. This is a plan defect, not an implementation gap. Task 8 must decide how the Dagster services load the skeleton (a separate code location or module in `workspace.yaml`) before `materialize.py` can submit `round_trip_job`. Task 8 must also decide which test proves the job resolves in that location.
 
 **Commit:** `feat(pipelines): record successful loads`
 
@@ -404,33 +404,53 @@ Two review passes were needed: the first found a crash the first implementation 
 
 **Produces:** dbt model `synthetic_partition_counts` (`partition_key`, `row_count`) with a `unique` test on `partition_key`; asset `dbt_assets_synthetic` in pool `dbt_build`; job `dbt_build_job`; resource `dbt`.
 
-- [ ] `profiles.yml` takes every value from `env_var()` without defaults, HTTP port.
-- [ ] The source declares `meta.dagster.asset_key: ["synthetic_clickhouse"]` and takes its schema from `CLICKHOUSE_DB`, so that tests build against the test database.
-- [ ] `DbtProject.prepare_if_dev()` locally; `make test-unit` runs `dbt parse` first. Confirm that `parse` needs no running ClickHouse.
-- [ ] Row counts: add `fetch_row_counts()` to the dbt event stream (it skips views, so materialize the model as a table) and confirm it works with ClickHouse.
-- [ ] Tests: `test_dbt_source_links_to_clickhouse_asset` (the model's parent key is `synthetic_clickhouse`); `test_dbt_test_is_an_asset_check`; `test_model_counts_match_source`.
+- [x] `profiles.yml` takes every value from `env_var()` without defaults, HTTP port.
+- [x] The source declares `meta.dagster.asset_key: ["synthetic_clickhouse"]` and takes its schema from `CLICKHOUSE_DB`, so that tests build against the test database.
+- [x] `DbtProject.prepare_if_dev()` locally; `make test-unit` runs `dbt parse` first. Confirm that `parse` needs no running ClickHouse.
+- [x] Row counts: add `fetch_row_counts()` to the dbt event stream (it skips views, so materialize the model as a table) and confirm it works with ClickHouse.
+- [x] Tests: `test_dbt_source_links_to_clickhouse_asset` (the model's parent key is `synthetic_clickhouse`); `test_dbt_test_is_an_asset_check`; `test_model_counts_match_source`.
+
+**As built, differing from the text above:**
+
+- **Every test target runs** `dbt parse` **first, not only** `test-unit`**.** `@dbt_assets` reads `manifest.json` when `mercury.dbt_assets` is imported, and `prepare_if_dev()` parses only under `dagster dev`, never under pytest. Any test that imports the module therefore needs the manifest. With the parse only in `test-unit`, the `integration` CI job, which runs `make test` on a fresh checkout, failed at collection with `DagsterDbtManifestNotFoundError`. `test-unit`, `test-integration` and `test` now parse first.
+- **The parse needs** `.env`**; the unit tests do not.** `profiles.yml` and `sources.yml` read `env_var()` without defaults, so the parse step runs with `--env-file`, and the `unit` CI job copies `.env.example`. pytest in `test-unit` still runs without `--env-file`, so a unit test that silently depends on the environment still fails. `make test-unit` with no `.env` present, a check task 3 asked for, now stops at the parse step; that is expected.
+- **The tests are split by what they need.** `tests/unit/test_dbt.py` holds `test_dbt_source_links_to_clickhouse_asset` and `test_dbt_test_is_an_asset_check`, which need only the manifest. `tests/integration/test_dbt_asset.py` holds `test_model_counts_match_source`, which also asserts that the dbt `unique` check passed and that the model's materialization carries an `int` `dagster/row_count`. That assertion holds the "confirm it works with ClickHouse" item above in place.
+- **The test points dbt at the test database through the environment.** `test_model_counts_match_source` sets `CLICKHOUSE_DB` to the test database with `monkeypatch`. The manifest was parsed against the development database, but `dbt build` parses again and re-reads `env_var()`, so the profile and the source both resolve to the test database at run time.
+- `definitions.py` **is unchanged.** `dbt_assets_synthetic`, `dbt_build_job` and the `dbt` resource stay out of it, for the same reason as `round_trip_job` (task 6, "As built"): the model reads only synthetic data. Task 8 decides where they are loaded.
+- `dbt_build_job` **selects the asset directly,** `selection=[dbt_assets_synthetic]`. The first version filtered on `tag:synthetic_partition_counts`, a tag no model declares, so the job resolved to zero assets; it was found in review, not by a test, because this task asked for none. Task 8 owns the test that resolves the job.
+- `row_count` **is** `toInt64(count(row_id))`**.** ClickHouse `count()` returns `UInt64`, which breaks the signed 64-bit decision above.
+- **dbt telemetry is off:** `flags.send_anonymous_usage_stats: false` in `dbt_project.yml`, and `.user.yml` is ignored.
+- `parse` **needs no ClickHouse:** it passed with `CLICKHOUSE_HOST` set to an unresolvable name.
+- **Dagster went from 1.13.31 to 1.13.32 and the integrations from 0.29.31 to 0.29.32,** a patch bump made to clear a deprecation warning from a dependency of the previous release. It dropped `gitpython`, `gitdb`, `smmap` and `sqlglotrs` from the lock. `dbt-core` and `dbt-clickhouse` did not change. One `DeprecationWarning` remains, `AssetExecutionContext.op is deprecated`, raised inside `dagster_dbt/asset_utils.py`, not by Mercury code. 0.29.32 was the latest release on 2026-12-08, so no pinned version fixes it. It is not filtered; check again at the next bump.
 
 **Commit:** `feat(pipelines): build the synthetic dbt model through dagster`
 
 ## Task 8: Dagster services and materialize
 
-**Files:** create `apps/pipelines/Dockerfile`, `.dockerignore`, `infra/docker/dagster/dagster.yaml`, `infra/docker/dagster/workspace.yaml`, `tools/stack/materialize.py`; modify `compose.yaml`, `Makefile`, `ci.yml`.
+**Files:** create `apps/pipelines/Dockerfile`, `.dockerignore`, `infra/docker/dagster/dagster.yaml`, `infra/docker/dagster/workspace.yaml`, `apps/pipelines/src/mercury/skeleton/definitions.py`, `tests/unit/test_skeleton_location.py`, `tools/stack/materialize.py`; modify `compose.yaml`, `.env.example`, `apps/pipelines/pyproject.toml`, `tests/unit/test_package.py`, `Makefile`, `ci.yml`.
 
-**Produces:** services `dagster-code` (gRPC, port 4000, internal), `dagster-webserver` (published on `DAGSTER_WEBSERVER_PORT`), `dagster-daemon`, all from one image; target `materialize`.
+**Produces:** services `dagster-code` (gRPC, port 4000, internal), `dagster-webserver` (published on `DAGSTER_WEBSERVER_PORT`), `dagster-daemon`, all from one image; the code location module `mercury.skeleton.definitions`; target `materialize`.
 
-- [ ] `.dockerignore` excludes `.env*` (keep `.env.example`), `data`, `.git`, `.venv`, `node_modules`, `tools/spikes`, `.agents`. Check it before the first build: the build context is the repository root.
-- [ ] Image: `uv sync --frozen` for the pipelines package without dev dependencies; `dbt parse` at build with placeholder variables given inline to that step only. No asset key may depend on them.
-- [ ] `dagster.yaml`: Postgres storage from variables; `concurrency.runs.tag_concurrency_limits` with key `dagster/partition`, `value.applyLimitPerUniqueValue: true`, `limit: 1`; `concurrency.pools.default_limit: 1`; `run_monitoring` with `enabled`, `max_runtime_seconds: 300`, `poll_interval_seconds: 30`, `free_slots_after_run_end_seconds`. Decide telemetry on or off and write it.
+**Decisions, taken by the owner on 2026-12-08.** The Dagster instance and workspace files live in `infra/docker/dagster/`, next to the compose file that mounts them. Pools use `granularity: run`, so a second dbt build waits in the queue, the same evidence as the per-partition limit. One code location, the module `mercury.skeleton.definitions`. It merges the product definitions (the three store resources from `mercury.definitions`, not copied) with the four skeleton assets, `dbt_assets_synthetic`, `round_trip_job`, `dbt_build_job` and the `dbt` resource. `mercury.definitions` stays as it is, free of synthetic code. One location keeps one gRPC server, one service and no `repository_location_name` in `materialize.py`. The phase 02 spec decides whether this location stays as a smoke test (spec, "What the phase removes").
+
+- [ ] Dependencies: add `dagster-webserver==1.13.32` and `dagster-postgres==0.29.32` to the pipelines runtime dependencies. The webserver needs the first; the Postgres storage in `dagster.yaml` needs the second, and neither is installed today. Add both to `PINNED` and `IMPORTS` in `test_package.py`, and to the version table.
+- [ ] `.env.example` gains `DAGSTER_WEBSERVER_PORT=23000`. An existing `.env` then fails the `bootstrap` check until the variable is added; that is the expected behaviour (pre-mortem).
+- [ ] Container view of the variables, deferred from task 2: each Dagster service gets the variables from `.env` and overrides `POSTGRES_HOST=postgres`, `POSTGRES_PORT=5432`, `CLICKHOUSE_HOST=clickhouse`, `CLICKHOUSE_PORT=8123`, `S3_ENDPOINT_URL=http://seaweedfs:8333`. Credentials keep `${VAR:?}`.
+- [ ] `.dockerignore` excludes `.env*` (keep `.env.example`), `data`, `.git`, `.venv`, `node_modules`, `tools/spikes`, `.agents`, `apps/web`, `apps/pipelines/dbt/target`, `apps/pipelines/dbt/logs`, `**/__pycache__`, `.pytest_cache`, `.ruff_cache`. Check it before the first build: the build context is the repository root, and a local `target/` holds a manifest parsed against the development database.
+- [ ] Image: `uv sync --frozen` for the pipelines package without dev dependencies; `dbt parse` at build with placeholder variables given inline to that step only. No asset key may depend on them: the model key comes from its name and the source key from `meta.dagster.asset_key`, so none does today.
+- [ ] `dagster.yaml`: Postgres storage from variables; `concurrency.runs.tag_concurrency_limits` with key `dagster/partition`, `value.applyLimitPerUniqueValue: true`, `limit: 1`; `concurrency.pools.default_limit: 1` and `concurrency.pools.granularity: run`, written explicitly because its default depends on other settings; `run_monitoring` with `enabled`, `max_runtime_seconds: 300`, `poll_interval_seconds: 30`, `free_slots_after_run_end_seconds`. Decide telemetry on or off and write it. The run coordinator needs no entry: the installed Dagster defaults to `QueuedRunCoordinator`.
+- [ ] The three processes start with `--log-format json` (spec item 7, "Logs are structured"). `dagster api grpc` and `dagster-daemon run` accept it; check `dagster-webserver` once it is installed.
 - [ ] Healthchecks: `dagster api grpc-health-check -p 4000`, `GET /server_info` with Python (the slim image has no `curl`), `dagster-daemon liveness-check`. Webserver and daemon wait for a healthy code location.
-- [ ] **Open, decide before starting this task:** how the code location loads the skeleton assets and `round_trip_job`, which are not in `definitions.py` (see task 6, "As built"), and which test proves the job resolves there.
-- [ ] `materialize.py` uses `DagsterGraphQLClient`: submit `round_trip_job` once per partition with the tag `dagster/partition`, wait, then submit `dbt_build_job`; exit non-zero on any failed or canceled run, or on timeout. Confirm on the first run that the tag alone sets the partition.
-- [ ] CI `integration` adds `make materialize` twice, and prints the service logs on failure.
+- [ ] `test_skeleton_location.py` (unit): with every Mercury variable removed, as in `test_definitions_import_without_env`, import `mercury.skeleton.definitions`, resolve both jobs and assert their selected asset keys: the four skeleton assets for `round_trip_job`, `synthetic_partition_counts` alone for `dbt_build_job`. This is the job test tasks 6 and 7 lacked; the tag that selected nothing in task 7 would have failed it.
+- [ ] `materialize.py` uses `DagsterGraphQLClient`: submit `round_trip_job` once per partition with the tag `dagster/partition`, wait, then submit `dbt_build_job`; exit non-zero on any failed or canceled run, or on timeout. The timeout per run is `max_runtime_seconds` plus one poll interval, 330 s. Confirm on the first run that the tag alone sets the partition.
+- [ ] CI `integration` adds `make materialize` twice, and prints the service logs on failure. `max_runtime_seconds` applies to every run, in CI too; a slow runner that hits it fails the job instead of hanging.
 
 **Verify on the running stack, and save the evidence for the pull request:**
 
 - The instance page shows the limits and run monitoring.
-- Launch one partition twice from the UI: the second stays `QUEUED`.
-- Add a temporary sleep in a load, `docker compose kill dagster-code` mid-run, start it again: the run fails within about 330 s, no `dataset_runs` row exists for it, and the partition runs again. Remove the sleep.
+- With a temporary sleep in a load (a synthetic run takes seconds, too short to see the queue), launch one partition twice from the UI: the second stays `QUEUED` until the first ends.
+- Launch `dbt_build_job` twice together: the second stays `QUEUED` until the first ends, held by the `dbt_build` pool at run granularity. This is the spec's "two builds of the dbt model" race.
+- With the sleep still in, `docker compose kill dagster-code` mid-run, start it again: the run ends as failed or canceled within about 330 s, no `dataset_runs` row exists for it, and the partition runs again. `DefaultRunLauncher` has no worker health check, so only the maximum runtime catches the dead worker: expect `CANCELING` and then `FAILURE`. Record the states you see. Remove the sleep.
 
 **Commit:** `feat(infra): run dagster in the local stack`
 
@@ -440,11 +460,16 @@ Two review passes were needed: the first found a crash the first implementation 
 
 **Produces:** `readSnapshot(path: string): Promise<SyntheticRow[]>`, with integers returned as strings; target `report-build`.
 
-- [ ] The fixture goes to `data/fixtures/report.parquet` (already ignored), snappy, and includes the value `9007199254740993`, which a JavaScript number cannot hold.
-- [ ] `output: 'export'`. Math through `remark-math`, `rehype-katex` and the KaTeX stylesheet.
+- [ ] **One pnpm workspace, at the root.** `apps/web` keeps no `pnpm-workspace.yaml` and no `pnpm-lock.yaml` of its own: the root `pnpm-workspace.yaml` lists `apps/web` (it lists `apps/pipelines` today, a Python package with no `package.json`; replace it), the root `pnpm-lock.yaml` is the only lock, and `allowBuilds` lives in the root file.
+- [ ] **Remove what the scaffold adds and the spec excludes:** ESLint (`eslint`, `eslint-config-next`, `eslint.config.mjs`, the `lint` script), since a JavaScript linter is not part of this phase (spec item 11); the sample pages and assets; a nested `AGENTS.md`, since the root one is the single rule file. `typescript` goes to `devDependencies`.
+- [ ] Pin what the version table does not list yet (Tailwind, `@types/*`, `katex`, `remark-math`, `rehype-katex`) and add those versions to the table.
+- [ ] The fixture goes to `data/fixtures/report.parquet` (already ignored), snappy, and includes the value `9007199254740993`, which a JavaScript number cannot hold, and one negative value, since the integers are signed.
+- [ ] `readSnapshot` gets its path from the page, resolved from `process.cwd()`, which is `apps/web` under `pnpm --filter web build`. hyparquet returns `INT64` columns as `bigint`: convert with `String()`, never through `Number()`.
+- [ ] `output: 'export'`. Math through `remark-math`, `rehype-katex` and the KaTeX stylesheet, with `katex` as a direct dependency so the stylesheet import resolves.
 - [ ] `snapshot.ts` and the table component import nothing from Fumadocs.
 - [ ] Remove the scaffold's sample pages and anything that needs a server; keep search only if it exports statically without extra work.
-- [ ] `check_report.py` reads the exported HTML: every fixture value is present in full, and the formula rendered as KaTeX. Then serve `apps/web/out` with `python -m http.server`, fetch the page and one script it references, both with status 200.
+- [ ] The build type-checks (spec item 11): confirm in the `next build` output that the TypeScript step ran with the pinned TypeScript 7.
+- [ ] `check_report.py` uses the standard library only. It reads the exported HTML: every fixture value is present in full, and the formula rendered as KaTeX (an element with class `katex`, and no raw `$$` left). Then serve `apps/web/out` with `python -m http.server` bound to `127.0.0.1` on a free port, fetch the page and one script it references, both with status 200, and stop the server in `finally`.
 - [ ] `report-build`: fixture, `pnpm --filter web build`, check. CI job `report`.
 
 **Stop rule:** if the export fails because of Fumadocs, follow the fallback in [ADR-0012](../adr/0012-nextjs-static-report-with-fumadocs.md) instead of working around it.
@@ -453,9 +478,10 @@ Two review passes were needed: the first found a crash the first implementation 
 
 ## Task 10: Terraform shell
 
-**Files:** create `infra/terraform/versions.tf`, `providers.tf`, `backend.tf`, `main.tf`, `modules/static_site/{main,variables,outputs}.tf`, `.terraform.lock.hcl`; modify `Makefile`, `ci.yml`, `infra/terraform/README.md`.
+**Files:** create `infra/terraform/terraform.tf`, `providers.tf`, `backend.tf`, `main.tf`, `modules/static_site/{main,variables,outputs}.tf`, `.terraform.lock.hcl`; modify `Makefile`, `ci.yml`, `infra/terraform/README.md`.
 
-- [ ] Pin `required_version` and the AWS provider; local backend; the module is empty.
+- [ ] Pin `required_version` and the AWS provider in `terraform.tf`, the name HashiCorp's style guide gives the `terraform` block; local backend; the module is empty, and `main.tf` calls it, so `validate` covers it.
+- [ ] One source for the Terraform version. A root `.terraform-version` (read by version managers) repeats `required_version` and the CI pin. Keep it only if `CONTRIBUTING.md` tells people to use such a manager; otherwise drop it. Check whether `setup-terraform` can read it; if not, the CI job pins the version in its own input.
 - [ ] `terraform providers lock -platform=darwin_arm64 -platform=linux_amd64`, or CI rejects the lock file.
 - [ ] `tf-validate`: `fmt -check -recursive`, `init -backend=false`, `validate`. CI job `terraform` with no cloud credentials.
 

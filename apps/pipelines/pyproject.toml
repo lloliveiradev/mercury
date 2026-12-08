@@ -9,8 +9,8 @@ authors = [
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "dbt-clickhouse==1.10.4",
-    "dagster==1.13.31",
-    "dagster-dbt[dbt-core]==0.29.31",
+    "dagster==1.13.32",
+    "dagster-dbt[dbt-core]==0.29.32",
     "clickhouse-connect==1.13.0",
     "psycopg[binary]==3.3.9",
     "sqlalchemy==2.1.9",
