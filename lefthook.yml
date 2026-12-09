@@ -14,7 +14,9 @@ pre-commit:
           echo "✗ no repository-local author. Run: git config user.email <an address you accept to publish>" >&2
           exit 1
         fi
-    ruff-check:
+    ruff:
+      # One command, not two: the commands of this hook run in parallel, and a check --fix
+      # and a format writing the same files at once raced, so the last writer won.
       glob: '*.{py,pyi}'
       run: |
         if ! command -v uv >/dev/null 2>&1; then
@@ -22,15 +24,6 @@ pre-commit:
           exit 1
         fi
         uv run ruff check {staged_files} --fix
-        git add {staged_files}
-      stage_fixed: true
-    ruff-format:
-      glob: '*.{py,pyi}'
-      run: |
-        if ! command -v uv >/dev/null 2>&1; then
-          echo "✗ uv is not installed. Install uv first." >&2
-          exit 1
-        fi
         uv run ruff format {staged_files}
         git add {staged_files}
       stage_fixed: true

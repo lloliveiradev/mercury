@@ -119,6 +119,9 @@ test: ## Run all tests
 
 ##@ Local stack
 export PIPELINES_IMAGE_TAG ?= $(shell git describe --always --dirty)
+# The default provenance attestation carries a timestamp. On the containerd image store the
+# image id then changes on every build, and `up --build` recreated unchanged containers.
+export BUILDX_NO_DEFAULT_ATTESTATIONS := 1
 COMPOSE := docker compose --env-file .env -f infra/docker/compose.yaml
 
 .PHONY: up

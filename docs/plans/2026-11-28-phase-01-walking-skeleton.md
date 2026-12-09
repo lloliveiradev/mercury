@@ -649,7 +649,7 @@ _As built (2026-12-09), all four run and restored:_ `Number()` in `snapshot.ts` 
 
 - [x] `make clean && make bootstrap` destroys the development volumes. That is expected here; say so in the evidence.
 - [x] Both `make materialize` runs and the one after `make down && make up`: record, per partition, the row count in Parquet, Postgres and ClickHouse, and the number of `dataset_runs` rows. The counts do not move between runs; the `dataset_runs` rows grow by one per partition and run. Write down the commands you used to read them (`docker compose exec` with `psql` and `clickhouse-client`, or the output of `materialize.py` if it prints them), so the reviewer can repeat them.
-- [ ] `make bootstrap` the second time prints no change and leaves `.env` as it was (`diff` against a copy taken before). _Open, for the owner:_ `.env`, the bucket, the migrations and the DDL do not change, but every `make up`, and so every `make bootstrap`, recreates the `postgres` container (twice) and the three Dagster containers, also with nothing changed. See the evidence.
+- [x] `make bootstrap` the second time prints no change and leaves `.env` as it was (`diff` against a copy taken before). _Closed after the merge:_ every `make up` recreated the `postgres` and Dagster containers with nothing changed; fixed on `phase/02-spine` (finding 2 of the evidence).
 - [x] `make help` lists every target the spec names, each with its comment, and the hooks installed by `make install-hooks` run Ruff and Pyright on a staged Python file. _A race found doing it, for the owner:_ see the evidence.
 
 **Queue and kill checks.**
@@ -718,6 +718,12 @@ for k in ("2000", "2001"):
 2. **Every `make up` recreates containers with nothing changed.** Two `make up` in a row on a healthy stack each printed `Recreate` for `mercury-postgres-1` twice (once per `up` step) and for the three Dagster containers. The volumes are kept and no data changes, but the second `make bootstrap` is not free of changes as the spec wants: it restarts the stores. Likely the containerd image store of Docker Desktop with `up --build`; not confirmed on the Linux runner.
 3. **The Ruff hooks race.** `pre-commit` has `parallel: true`, and `ruff-check --fix` and `ruff-format` both rewrite the same staged files. In the hook run above the file ended up **unformatted**: the check's fix was written after the format and overwrote it. A commit can therefore carry unformatted Python, which the `lint` CI job then rejects. Running both in one command (`ruff check --fix` then `ruff format`), or ordering them, removes the race.
 4. **Pulls of `mercury_pipelines`.** After a tag change, `make up` prints `pull access denied for mercury_pipelines` for `dagster-daemon` and `dagster-webserver`, which name the image without a `build`; Compose then builds it through `dagster-code` and goes on. Noise only; `pull_policy: build` or `never` on the two services silences it.
+
+**Findings 2 to 4, fixed after the merge on `phase/02-spine`, at the owner's request.**
+
+- **2, the cause:** the layers came from the cache, but buildx attaches a provenance attestation with a timestamp to every build. On the containerd image store the image id is the digest of the manifest list, which includes that attestation, so each build produced a new id (`a282fb779c72`, then `c5a59925e392`, from the same Dockerfile) and Compose recreated the container. The Makefile now exports `BUILDX_NO_DEFAULT_ATTESTATIONS=1` for the stack targets. The `provenance: false` build key would be narrower, but Compose v2.35.1 rejects it (`Additional property provenance is not allowed`). Verified: two builds give the same ids; two `make up` in a row, the second recreates nothing; a new image tag recreates only the three Dagster containers. The second `make bootstrap` now leaves the containers as they are.
+- **3:** one `ruff` command runs `check --fix`, then `format`, then stages. The same probe file now leaves the hook fixed and formatted, and Pyright still fails it.
+- **4:** `dagster-daemon` and `dagster-webserver` have `pull_policy: never`. With a new tag, `make up` printed no pull error.
 
 **Fresh clone**, after the branch was pushed at `426d85a`. `make clean` on the main clone (23:36:13–23:36:27), then `git clone --branch phase/01-walking-skeleton` into a new folder, and only the commands of `CONTRIBUTING.md`, "Setup":
 
