@@ -113,3 +113,16 @@ jobs:
       - run: uv sync --all-packages --frozen
       - run: pnpm install --frozen-lockfile
       - run: make report-build
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Get Terraform version
+        id: terraform-version
+        run: echo "version=$(cat .terraform-version)" >> "$GITHUB_OUTPUT"
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_wrapper: false
+          terraform_version: ${{ steps.terraform-version.outputs.version }}
+      - run: make tf-validate

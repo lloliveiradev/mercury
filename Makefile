@@ -18,12 +18,14 @@ UV_ENV := $(UV) --env-file .env
 PYTHON := $(UV_ENV) python
 ALEMBIC := $(UV) --env-file ../../.env alembic -c alembic.ini
 DBT := $(UV) --env-file ../../../.env dbt
+TF := terraform -chdir=infra/terraform
 PIPELINES := apps/pipelines
 
 CHECK_DOCKER := command -v docker >/dev/null || { echo "docker not found. Install docker first."; exit 1; }
 CHECK_UV := command -v uv >/dev/null 2>&1 || { echo "uv not found. Install uv first."; exit 1; }
 CHECK_PNPM := command -v pnpm >/dev/null 2>&1 || { echo "pnpm not found. Install pnpm first."; exit 1; }
 CHECK_HOOKS := command -v lefthook >/dev/null 2>&1 || { echo "lefthook not found. Install lefthook first."; exit 1; }
+CHECK_TF := command -v terraform >/dev/null 2>&1 || { echo "terraform not found. Install terraform first."; exit 1; }
 
 ##@ General
 .PHONY: help
@@ -31,6 +33,27 @@ help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage: $(C_BLD)make$(C_RST) $(C_CYN)<target>$(C_RST)\n"} \
 		/^[a-zA-Z_0-9\/-]+:.*?##/ { printf "  $(C_CYN)%-22s$(C_RST) %s\n", $$1, $$2 } \
 		/^##@/ { printf "\n$(C_BLD)%s$(C_RST)\n", substr($$0, 5) }' $(MAKEFILE_LIST)
+
+.PHONY: bootstrap
+bootstrap: ## First-time local setup (env, deps, stack, migrations)
+	@$(CHECK_DOCKER)
+	@$(CHECK_UV)
+	@$(CHECK_PNPM)
+	@test -f .env || cp .env.example .env || { echo "❌ Failed to copy .env.example to .env"; exit 1; }
+	@for var in $$(cat .env.example | grep -v "^#" | cut -d "=" -f 1); do \
+		if ! grep -q "^$$var=" .env; then \
+			echo "❌ Missing variable: $$var in .env" && exit 1; \
+		fi; \
+	done;
+	@echo "> Initializing local stack"
+	@uv sync --all-packages && echo "✅ Installed Python dependencies"
+	@pnpm install --frozen-lockfile && echo "✅ Installed Node packages"
+	@if [ -z "$$CI" ]; then \
+		$(CHECK_HOOKS) && lefthook install || echo "✅ Git hooks already installed"; \
+	fi;
+	@make up && echo "✅ Started Containers"
+	@$(PYTHON) -m tools.stack.create_bucket && echo "✅ Created S3 bucket"
+	@make migrate && echo "✅ Applied migrations"
 
 
 ##@ Hygiene
@@ -69,6 +92,12 @@ typecheck: ## Run type checking (Pyright)
 	@$(CHECK_UV)
 	$(UV) pyright
 
+.PHONY: validate
+validate: lint typecheck test-unit docs-check scan-secrets ## Validate the project (lint, types, unit tests, docs, secrets)
+	@echo "Project validated successfully."
+
+
+##@ Test
 .PHONY: test-unit
 test-unit: ## Run unit tests
 	@$(CHECK_UV)
@@ -87,12 +116,8 @@ test: ## Run all tests
 	@cd $(PIPELINES)/dbt && $(DBT) parse
 	$(UV_ENV) pytest
 
-.PHONY: validate ## Validate the project, only these targets for now (phase 1)
-validate: lint typecheck test-unit docs-check scan-secrets
-	@echo "Project validated successfully."
 
-
-##@ Containers
+##@ Local stack
 export PIPELINES_IMAGE_TAG ?= $(shell git describe --always --dirty)
 COMPOSE := docker compose --env-file .env -f infra/docker/compose.yaml
 
@@ -116,18 +141,18 @@ down: ## Stop the local stack
 	@$(CHECK_DOCKER)
 	$(COMPOSE) down
 
-.PHONY: restart ## Restart the local stack
-restart: down up
+.PHONY: restart
+restart: down up ## Restart the local stack
 
 .PHONY: clean
-clean: ## Clean the local stack
+clean: ## Remove the local stack and its volumes
 	@$(CHECK_DOCKER)
 	$(COMPOSE) down -v
 
 
 ##@ Database
 .PHONY: migrate
-migrate: ## Apply pending Postgres migrations
+migrate: ## Apply pending Postgres migrations and ClickHouse DDLs
 	@$(CHECK_UV)
 	@echo "1. Applying Postgres migrations:"
 	@echo "Last database revision:"
@@ -139,37 +164,29 @@ migrate: ## Apply pending Postgres migrations
 	@$(PYTHON) -m mercury.clickhouse.apply_ddl
 	@echo "✅ Applied all migrations and DDLs"
 
-.PHONY: bootstrap
-bootstrap: ## Bootstrap the local stack
-	@$(CHECK_DOCKER)
-	@$(CHECK_UV)
-	@$(CHECK_PNPM)
-	@test -f .env || cp .env.example .env || { echo "❌ Failed to copy .env.example to .env"; exit 1; }
-	@for var in $$(cat .env.example | grep -v "^#" | cut -d "=" -f 1); do \
-		if ! grep -q "^$$var=" .env; then \
-			echo "❌ Missing variable: $$var in .env" && exit 1; \
-		fi; \
-	done;
-	@echo "> Initializing local stack"
-	@uv sync --all-packages && echo "✅ Installed Python dependencies"
-	@pnpm install --frozen-lockfile && echo "✅ Installed Node packages"
-	@if [ -z "$$CI" ]; then \
-		$(CHECK_HOOKS) && lefthook install || echo "✅ Git hooks already installed"; \
-	fi;
-	@make up && echo "✅ Started Containers"
-	@$(PYTHON) -m tools.stack.create_bucket && echo "✅ Created S3 bucket"
-	@make migrate && echo "✅ Applied migrations"
 
+##@ Pipelines
 .PHONY: materialize
-materialize: ## Materialize the data
+materialize: ## Materialize pipeline assets
 	@$(CHECK_UV)
 	@$(PYTHON) -m tools.stack.materialize
 
+
+##@ Report
 .PHONY: report-build
-report-build: ## Build the report
+report-build: ## Build the static report
 	@$(CHECK_UV)
 	@$(CHECK_PNPM)
 	@$(PYTHON) -m tools.stack.write_report_fixture
 	@rm -rf apps/web/out
 	@pnpm --filter web build
 	@$(PYTHON) -m tools.stack.check_report
+
+
+##@ Infrastructure
+.PHONY: tf-validate
+tf-validate: ## Validate the Terraform code
+	@$(CHECK_TF)
+	$(TF) fmt -check -recursive
+	$(TF) init -backend=false -input=false -lockfile=readonly
+	$(TF) validate

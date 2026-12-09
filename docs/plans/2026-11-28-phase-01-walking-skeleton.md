@@ -607,18 +607,18 @@ _As built (2026-12-09), all four run and restored:_ `Number()` in `snapshot.ts` 
 - `main.tf`: `module "static_site" { source = "./modules/static_site", name = "mercury-report" }`.
 - Every variable and output has a `description`, and every variable a `type`, as HashiCorp's style guide asks.
 
-- [ ] The files above. `terraform fmt -recursive` leaves them unchanged.
-- [ ] **One source for the Terraform version:** `.terraform-version`**.** It is the repository's convention (`.python-version`, `.node-version`), and task 11 names it in `CONTRIBUTING.md`. `required_version` repeats it, and `terraform validate` fails when the two disagree with the installed binary, so a drift cannot go unnoticed. CI reads the file: check the `setup-terraform` README; if the action has no version-file input, add a step before it that writes `cat .terraform-version` to `$GITHUB_OUTPUT` and pass that to `terraform_version`. Set `terraform_wrapper: false` so that command output stays plain.
-- [ ] **The lock file, for the two platforms that run this code.** `terraform init -backend=false`, then `terraform providers lock -platform=darwin_arm64 -platform=linux_amd64` (the laptop and the runner). Commit `.terraform.lock.hcl`. Add another platform only when a documented setup uses it.
-- [ ] `tf-validate`, with a `## comment`, from the repository root: `terraform -chdir=infra/terraform fmt -check -recursive`, then `terraform -chdir=infra/terraform init -backend=false -input=false -lockfile=readonly`, then `terraform -chdir=infra/terraform validate`. `-lockfile=readonly` is what makes "CI rejects the lock file" true. Without it, `init` on the runner quietly adds a missing platform hash and passes, and the committed lock file is never checked.
-- [ ] CI job `terraform`: checkout, `setup-terraform` as above, `make tf-validate`. No cloud credentials, no `id-token` permission, `contents: read` only.
-- [ ] `infra/terraform/README.md` gains one line on bumping the provider: edit the version in `terraform.tf`, run `terraform init -upgrade -backend=false`, then `terraform providers lock` for both platforms, and commit the lock file. The rest of that README is task 11.
+- [x] The files above. `terraform fmt -recursive` leaves them unchanged.
+- [x] **One source for the Terraform version:** `.terraform-version`**.** It is the repository's convention (`.python-version`, `.node-version`), and task 11 names it in `CONTRIBUTING.md`. `required_version` repeats it, and `terraform validate` fails when the two disagree with the installed binary, so a drift cannot go unnoticed. CI reads the file: check the `setup-terraform` README; if the action has no version-file input, add a step before it that writes `cat .terraform-version` to `$GITHUB_OUTPUT` and pass that to `terraform_version`. Set `terraform_wrapper: false` so that command output stays plain.
+- [x] **The lock file, for the two platforms that run this code.** `terraform init -backend=false`, then `terraform providers lock -platform=darwin_arm64 -platform=linux_amd64` (the laptop and the runner). Commit `.terraform.lock.hcl`. Add another platform only when a documented setup uses it.
+- [x] `tf-validate`, with a `## comment`, from the repository root: `terraform -chdir=infra/terraform fmt -check -recursive`, then `terraform -chdir=infra/terraform init -backend=false -input=false -lockfile=readonly`, then `terraform -chdir=infra/terraform validate`. `-lockfile=readonly` is what makes "CI rejects the lock file" true. Without it, `init` on the runner quietly adds a missing platform hash and passes, and the committed lock file is never checked.
+- [x] CI job `terraform`: checkout, `setup-terraform` as above, `make tf-validate`. No cloud credentials, no `id-token` permission, `contents: read` only.
+- [x] `infra/terraform/README.md` _gains one line on bumping the provider: edit the version in_ `terraform.tf`_, run_ `terraform init -upgrade -backend=false`_, then_ `terraform providers lock` _for both platforms, and commit the lock file. The rest of that README is task 11._
 
 **Verify:**
 
-- `env -i PATH="$PATH" HOME="$HOME" make tf-validate` passes, with no `AWS_*` variable in the environment.
-- After the run, `git status --short` shows no state file and no new untracked file (`.terraform/` is ignored).
-- The lock check is real: change the provider version in `terraform.tf` without touching the lock file, and `make tf-validate` must fail at `init`. Restore.
+- `env -i PATH="$PATH" HOME="$HOME" make tf-validate` passes, with no `AWS_*` variable in the environment. R: PASSED
+- After the run, `git status --short` shows no state file and no new untracked file (`.terraform/` is ignored). R: PASSED
+- The lock check is real: change the provider version in `terraform.tf` without touching the lock file, and `make tf-validate` must fail at `init`. Restore. R: PASSED
 - The first CI run is the only proof that the `linux_amd64` hash works. Do not call the task done before that run is green.
 
 **Commit:** `build(infra): add the terraform shell`
