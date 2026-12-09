@@ -2,7 +2,7 @@
 
 Mercury aligns heterogeneous open Brazilian datasets on a common municipality-and-time spine and publishes reproducible findings, with every architecture decision documented and measured.
 
-> **Status: design phase.** The repository holds the design, the decisions and the tooling baseline. The product code arrives phase by phase; nothing described below is implemented yet.
+> **Status: walking skeleton (phase 01).** The full toolchain runs end to end on synthetic data, locally and in CI: the local stack, a Dagster pipeline that takes a partitioned dataset through the object store, Postgres, ClickHouse and a dbt model, a static Next.js report shell, and a Terraform shell with no resources. No real dataset is ingested yet; the sources arrive from phase 02 on ([`docs/roadmap.md`](docs/roadmap.md)).
 
 ## The question it starts with
 
@@ -40,16 +40,20 @@ The reasons, the alternatives and the revisit triggers for each choice are in th
 ## Repository layout
 
 ```
-apps/      deployable pieces: pipelines and web (the report, later the exploration app)
-libs/      shared libraries: datasets, geo, quality, findings
-infra/     local stack (docker) and cloud (terraform)
-docs/      brief, architecture, ADRs, specs, plans
-data/      local data, ignored by git
-configs/   shared tool configuration
-tools/     repository scripts and the phase 00 spikes
+apps/
+  pipelines/   Dagster project, loaders, migrations and the dbt project (Python)
+  web/         the static report (Next.js with Fumadocs); later the exploration app
+libs/          shared libraries: datasets, geo, quality, findings (from phase 03)
+infra/
+  docker/      the local stack: Postgres/PostGIS, ClickHouse, SeaweedFS, Dagster
+  terraform/   the static site on AWS; a validated shell until phase 08
+docs/          brief, architecture, ADRs, specs, plans
+data/          local data and generated fixtures, ignored by git
+configs/       shared tool configuration
+tools/         host scripts of the stack and the report, and the phase 00 spikes
 ```
 
-The folders under `apps/` and `libs/` appear with the phase that creates them; see [`docs/specs/`](docs/specs/README.md).
+The folders under `libs/` appear with the phase that creates them; see [`docs/specs/`](docs/specs/README.md). To run it, start with [`CONTRIBUTING.md`](CONTRIBUTING.md#setup).
 
 ## Documentation
 

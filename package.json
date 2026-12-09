@@ -1,0 +1,25 @@
+{
+  "name": "mercury",
+  "version": "1.0.0",
+  "description": "Mercury",
+  "scripts": {
+    "web:dev": "pnpm --filter web dev",
+    "web:build": "pnpm --filter web build",
+    "web:types:check": "pnpm --filter web types:check"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.25.1",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.25.1",
+  "type": "module",
+  "dependencies": {
+    "prettier": "3.10.1"
+  }
+}
