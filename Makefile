@@ -177,10 +177,10 @@ materialize: ## Materialize pipeline assets
 report-build: ## Build the static report
 	@$(CHECK_UV)
 	@$(CHECK_PNPM)
-	@$(PYTHON) -m tools.stack.write_report_fixture
+	@$(UV) python -m tools.stack.write_report_fixture
 	@rm -rf apps/web/out
 	@pnpm --filter web build
-	@$(PYTHON) -m tools.stack.check_report
+	@$(UV) python -m tools.stack.check_report
 
 
 ##@ Infrastructure
