@@ -1,2 +1,5 @@
 packages:
-  - 'apps/pipelines'
+  - 'apps/web'
+
+allowBuilds:
+  esbuild: true

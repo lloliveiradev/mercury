@@ -22,33 +22,37 @@ The order is bottom-up, and each task ends with something that runs. CI starts i
 
 ## Versions
 
-Checked on 2026-11-28; the Dagster rows on 2026-12-08, against `uv.lock`. Check again before pinning.
+Checked on 2026-11-28; the Dagster rows on 2026-12-08, against `uv.lock`; the web rows on 2026-12-09, against `pnpm-lock.yaml`. Check again before pinning.
 
-| Item                                    | Version                                         |
-| --------------------------------------- | ----------------------------------------------- |
-| uv / pnpm / Node                        | 0.13.12 / 12.25.1 / 26.13.1                     |
-| Terraform / AWS provider                | 1.17.2 / 6.74.0                                 |
-| lefthook / gitleaks                     | 2.2.4 / 8.30.1                                  |
-| Postgres base image                     | `postgres:19.0-trixie`                          |
-| ClickHouse image                        | `clickhouse/clickhouse-server:26.8.50.9-alpine` |
-| SeaweedFS image                         | `chrislusf/seaweedfs:4.55`                      |
-| Python image                            | `python:3.13.18-slim-trixie`                    |
-| Dagster / integrations                  | 1.13.32 / 0.29.32 (bumped in task 7)            |
-| `dagster-webserver` / `dagster-graphql` | 1.13.32 / 1.13.32 (task 8; GraphQL is dev only) |
-| `dagster-postgres`                      | 0.29.32 (task 8)                                |
-| dbt-core / dbt-clickhouse               | 1.12.7 / 1.10.4                                 |
-| clickhouse-connect                      | 1.13.0                                          |
-| psycopg / SQLAlchemy                    | 3.3.9 / 2.1.9                                   |
-| Alembic / pyarrow / boto3               | 1.20.1 / 26.0.1 / 1.44.13                       |
-| uuid_utils / python-dotenv              | 1.3.0 / declare the installed version           |
-| Ruff / Pyright / pytest                 | 0.17.6 / 1.1.414 / 9.2.0                        |
-| Prettier                                | 3.10.1                                          |
-| Next.js / React                         | 16.4.6 / 19.3.1                                 |
-| Fumadocs core, ui / mdx                 | 16.19.7 / 15.6.4                                |
-| TypeScript / hyparquet                  | 7.0.2 / 1.33.2                                  |
-| `actions/checkout`, `setup-node`        | v7.0.1, v7.1.0                                  |
-| `setup-uv`, `pnpm/action-setup`         | v10.4.0, v6.1.1                                 |
-| `setup-terraform`, `gitleaks-action`    | v4.0.1, v3.0.0                                  |
+| Item                                          | Version                                         |
+| --------------------------------------------- | ----------------------------------------------- |
+| uv / pnpm / Node                              | 0.13.12 / 12.25.1 / 26.13.1                     |
+| Terraform / AWS provider                      | 1.17.2 / 6.74.0                                 |
+| lefthook / gitleaks                           | 2.2.4 / 8.30.1                                  |
+| Postgres base image                           | `postgres:19.0-trixie`                          |
+| ClickHouse image                              | `clickhouse/clickhouse-server:26.8.50.9-alpine` |
+| SeaweedFS image                               | `chrislusf/seaweedfs:4.55`                      |
+| Python image                                  | `python:3.13.18-slim-trixie`                    |
+| Dagster / integrations                        | 1.13.32 / 0.29.32 (bumped in task 7)            |
+| `dagster-webserver` / `dagster-graphql`       | 1.13.32 / 1.13.32 (task 8; GraphQL is dev only) |
+| `dagster-postgres`                            | 0.29.32 (task 8)                                |
+| dbt-core / dbt-clickhouse                     | 1.12.7 / 1.10.4                                 |
+| clickhouse-connect                            | 1.13.0                                          |
+| psycopg / SQLAlchemy                          | 3.3.9 / 2.1.9                                   |
+| Alembic / pyarrow / boto3                     | 1.20.1 / 26.0.1 / 1.44.13                       |
+| uuid_utils / python-dotenv                    | 1.3.0 / declare the installed version           |
+| Ruff / Pyright / pytest                       | 0.17.6 / 1.1.414 / 9.2.0                        |
+| Prettier                                      | 3.10.1                                          |
+| Next.js / React                               | 16.4.6 / 19.3.1                                 |
+| Fumadocs core, ui / mdx                       | 16.19.7 / 15.6.4                                |
+| TypeScript / hyparquet                        | 7.0.2 / 1.33.2                                  |
+| Tailwind CSS / `@tailwindcss/postcss`         | 4.3.5 / 4.3.5                                   |
+| `@types/node` / `react` / `react-dom` / `mdx` | 26.6.11 / 19.3.3 / 19.3.0 / 2.0.14              |
+| KaTeX / remark-math / rehype-katex            | 0.19.1 / 6.0.0 / 7.0.1                          |
+| `cn` / `postcss` / `serve`                    | 0.5.2 / 8.5.34 / 14.2.8                         |
+| `actions/checkout`, `setup-node`              | v7.0.1, v7.1.0                                  |
+| `setup-uv`, `pnpm/action-setup`               | v10.4.0, v6.1.1                                 |
+| `setup-terraform`, `gitleaks-action`          | v4.0.1, v3.0.0                                  |
 
 The Python set resolves together with `uv pip compile` for Linux `amd64` and `arm64` and for macOS `arm64`. It has not been run.
 
@@ -509,47 +513,164 @@ partition, launched again as `a6dcdb2d-e828-4b2a-ad0c-1ba072bcea63`, finished `S
 
 ## Task 9: Report shell
 
-**Files:** create `apps/web/` (from `create-fumadocs-app`, Next.js, static), `apps/web/src/lib/snapshot.ts`, `apps/web/src/components/synthetic-table.tsx`, one MDX page, `tools/stack/write_report_fixture.py`, `tools/stack/check_report.py`; modify `pnpm-workspace.yaml`, `Makefile`, `ci.yml`, `.gitignore`, `.prettierignore`.
+**Files:** create `apps/web/` (from `create-fumadocs-app`, Next.js, static), `apps/web/src/lib/snapshot.ts`, `apps/web/src/components/synthetic-table.tsx`, one MDX page `content/docs/synthetic.mdx` (the scaffold's content folder), `tools/stack/write_report_fixture.py`, `tools/stack/check_report.py`; modify `pnpm-workspace.yaml`, `Makefile`, `ci.yml`, and `.gitignore` and `.prettierignore` only for what the build generates (`.next/`, `out/` and `node_modules/` are already listed; add the rest after the first build, from `git status`).
 
-**Produces:** `readSnapshot(path: string): Promise<SyntheticRow[]>`, with integers returned as strings; target `report-build`.
+**Produces:**
 
-- [ ] **One pnpm workspace, at the root.** `apps/web` keeps no `pnpm-workspace.yaml` and no `pnpm-lock.yaml` of its own: the root `pnpm-workspace.yaml` lists `apps/web` (it lists `apps/pipelines` today, a Python package with no `package.json`; replace it), the root `pnpm-lock.yaml` is the only lock, and `allowBuilds` lives in the root file.
-- [ ] **Remove what the scaffold adds and the spec excludes:** ESLint (`eslint`, `eslint-config-next`, `eslint.config.mjs`, the `lint` script), since a JavaScript linter is not part of this phase (spec item 11); the sample pages and assets; a nested `AGENTS.md`, since the root one is the single rule file. `typescript` goes to `devDependencies`.
-- [ ] Pin what the version table does not list yet (Tailwind, `@types/*`, `katex`, `remark-math`, `rehype-katex`) and add those versions to the table.
-- [ ] The fixture goes to `data/fixtures/report.parquet` (already ignored), snappy, and includes the value `9007199254740993`, which a JavaScript number cannot hold, and one negative value, since the integers are signed.
-- [ ] `readSnapshot` gets its path from the page, resolved from `process.cwd()`, which is `apps/web` under `pnpm --filter web build`. hyparquet returns `INT64` columns as `bigint`: convert with `String()`, never through `Number()`.
-- [ ] `output: 'export'`. Math through `remark-math`, `rehype-katex` and the KaTeX stylesheet, with `katex` as a direct dependency so the stylesheet import resolves.
-- [ ] `snapshot.ts` and the table component import nothing from Fumadocs.
-- [ ] Remove the scaffold's sample pages and anything that needs a server; keep search only if it exports statically without extra work.
-- [ ] The build type-checks (spec item 11): confirm in the `next build` output that the TypeScript step ran with the pinned TypeScript 7.
-- [ ] `check_report.py` uses the standard library only. It reads the exported HTML: every fixture value is present in full, and the formula rendered as KaTeX (an element with class `katex`, and no raw `$$` left). Then serve `apps/web/out` with `python -m http.server` bound to `127.0.0.1` on a free port, fetch the page and one script it references, both with status 200, and stop the server in `finally`.
-- [ ] `report-build`: fixture, `pnpm --filter web build`, check. CI job `report`.
+- `type SyntheticRow = { rowId: string; label: string; value: string }` and `readSnapshot(src: string): Promise<SyntheticRow[]>`, with every integer returned as a string.
+- `SyntheticTable`, an async server component with the prop `src: string` (the path handed to `readSnapshot`). The MDX page renders `<SyntheticTable src="../../data/fixtures/report.parquet" />`. The component is registered for MDX in the scaffold's `src/omponents/mdx.tsx`, which may import Fumadocs; `snapshot.ts` and `synthetic-table.tsx` may not, and neither carries `'use client'` (they read the file system).
+- The fixture `data/fixtures/report.parquet`, its sidecar `data/fixtures/report.expected.json`, and the target `report-build`.
 
-**Stop rule:** if the export fails because of Fumadocs, follow the fallback in [ADR-0012](../adr/0012-nextjs-static-report-with-fumadocs.md) instead of working around it.
+**The contract between Python and the page.** Everything in this block is decided; nothing is left to the implementer.
+
+The Parquet file has exactly these columns, in this order, no nulls, one row group, `pyarrow` default compression (snappy):
+
+| Column   | Arrow type    | In `SyntheticRow` | Table header |
+| -------- | ------------- | ----------------- | ------------ |
+| `row_id` | `pa.int64()`  | `rowId: string`   | `row_id`     |
+| `label`  | `pa.string()` | `label: string`   | `label`      |
+| `value`  | `pa.int64()`  | `value: string`   | `value`      |
+
+The rows are a constant `ROWS` in `write_report_fixture.py`. File order is page order. It is hand-written, not generated, and it does not import `mercury`, read `.env` or need the stack. The report snapshot is its own shape: it does not reuse the round-trip table, because the real report will read findings and marts, not the round-trip table.
+
+| `row_id` | `label`      | `value`               | What it proves                                                     |
+| -------- | ------------ | --------------------- | ------------------------------------------------------------------ |
+| 0        | `zero`       | `0`                   | A falsy value still renders                                        |
+| 1        | `small`      | `42`                  | The ordinary case                                                  |
+| 2        | `negative`   | `-7`                  | The sign survives, since integers are signed                       |
+| 3        | `above_2_53` | `9007199254740993`    | 2^53 + 1. `Number()` turns it into `9007199254740992`              |
+| 4        | `int64_max`  | `9223372036854775807` | The upper bound. `String(Number(...))` gives `9223372036854776000` |
+
+The script creates `data/fixtures/` (`mkdir(parents=True, exist_ok=True)`, since a fresh clone has no such folder), overwrites the file, and then writes the sidecar `report.expected.json` from the same `ROWS`: `{"columns": ["row_id", "label", "value"], "rows": [["0", "zero", "0"], ...]}`, every cell a string. The sidecar exists because `check_report.py` is standard library only and so can neither read Parquet nor import the writer.
+
+`readSnapshot`:
+
+- Resolves `path` against `process.cwd()`, which is `apps/web` under `pnpm --filter web build`. If the file is missing it throws an error that names the resolved path and says to run the fixture writer. The build fails; it never renders an empty table.
+- Uses `hyparquet`. Read the README of the pinned version for the Node file reader and the row-object reader; do not assume the function names.
+- Converts with `String()` on a `bigint`, never through `Number()`. It checks the types it receives and throws if `row_id` or `value` is not a `bigint`, or `label` is not a string. That check keeps a change in the writer or in the reader from degrading the values quietly.
+
+The page and the table, which the check reads:
+
+- The page is `content/docs/synthetic.mdx`, which Fumadocs serves at `/docs/synthetic/`: the default, so no redirect is involved and nothing breaks the scaffold's layout. The root `/` is not part of this task and no check reads it. If you want `/` to lead to the page, do not use `redirects()` in `next.config`: Next lists redirects as unsupported with `output: 'export'`. Use a small page at `/` that links to `/docs/synthetic/`, or `redirect()` from `next/navigation` in that page (check in the Next documentation that it exports as a static page before relying on it). The page holds the block formula `$$\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i$$` and the table. Nothing else is required.
+- `<table id="synthetic-table">`, a `<thead>` with one `<th>` per column (text as in the last column of the first table), a `<tbody>` with one `<tr>` per row and one `<td>` per cell. Each cell is one text node holding the string as is: no `toLocaleString`, no thousands separator, no wrapping element inside the cell.
+- `next.config`: `output: 'export'` and `trailingSlash: true`. Without the second, Next writes `docs/synthetic.html`, which `python -m http.server`, S3 and CloudFront do not map from `/docs/synthetic`, so the exported files would fail the spec's "plain static file server" point. Set `images.unoptimized: true` only if the scaffold keeps `next/image`.
+- Search is off in this phase (spec, out of scope): remove the search route handler (`/api/search` in the template, a route handler the export cannot serve) and turn search off in the provider. No server feature stays.
+
+**Prove first, before the rest:** an MDX page of the pinned Fumadocs renders an async server component that reads a file at build time. If it cannot, stop and decide with the owner before building anything else on it; do not work around it in the page.
+
+- [x] **One pnpm workspace, at the root.** `apps/web` keeps no `pnpm-workspace.yaml` and no `pnpm-lock.yaml` of its own: the root `pnpm-workspace.yaml` lists `apps/web` (it lists `apps/pipelines` today, a Python package with no `package.json`; replace it), the root `pnpm-lock.yaml` is the only lock, and `allowBuilds` lives in the root file.
+- [x] **Remove what the scaffold adds and the spec excludes:** ESLint (`eslint`, `eslint-config-next`, `eslint.config.mjs`, the `lint` script), since a JavaScript linter is not part of this phase (spec item 11); the sample pages and assets; a nested `AGENTS.md`, since the root one is the single rule file. `typescript` goes to `devDependencies`.
+- [x] Pin what the version table does not list yet (Tailwind, `@types/*`, `katex`, `remark-math`, `rehype-katex`) and add those versions to the table.
+- [x] The package is named `web` (`"name": "web"`), so that `pnpm --filter web build` selects it.
+- [x] `write_report_fixture.py` writes the file and the sidecar as the contract says. It takes no arguments: the folder `data/fixtures/` is a constant of the script, and the page, the sidecar and the check all point at those fixed names. Nothing calls it with another path (the Makefile and CI run it bare), so an option would be dead code.
+- [x] `snapshot.ts`, `synthetic-table.tsx` and the page as the contract says. `snapshot.ts` and the table import nothing from Fumadocs.
+- [x] Math through `remark-math`, `rehype-katex` and the KaTeX stylesheet, with `katex` as a direct dependency so the stylesheet import resolves.
+- [x] Remove the scaffold's sample pages, the search route and anything else that needs a server.
+- [x] The build type-checks (spec item 11): the `next build` output shows the TypeScript step and which TypeScript ran. Confirm it is the pinned 7.0.2 and that Next 16.4.6 accepts that version. If it does not, that is a finding for the owner, not something to patch around. _As built (2026-12-09):_ neither `next build` nor `tsc --noEmit` prints the TypeScript version; `next build` prints only `Running TypeScript ... Finished TypeScript in 597ms`. The version was read from the install instead: `pnpm --filter web exec tsc -v` prints `Version 7.0.2`, resolved from `node_modules/.pnpm/typescript@7.0.2`, the same package `next` resolves from `apps/web`, and the build passes with it.
+- [x] `check_report.py` uses the standard library only. It takes no arguments (the export folder is the constant `apps/web/out`) and runs these checks, collecting every failure before it exits non-zero (one message per failure, as task 3 does for variables):
+  1. Parse `out/docs/synthetic/index.html` with `html.parser`. `#synthetic-table` has the headers of the sidecar and exactly its rows, same count, same order, each cell equal to the string in the sidecar.
+  2. The forms that `Number()` would produce from the two large fixture values, `9007199254740992` (for `9007199254740993`) and `9223372036854776000` (for `9223372036854775807`), appear nowhere in the file. The exact values do appear, in the table.
+  3. KaTeX: an element with class `katex`, an `<annotation encoding="application/x-tex">` holding the TeX of the formula, and no literal `$$` in the page text.
+  4. Serve the folder in process, not through a `python -m http.server` subprocess: `ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(SimpleHTTPRequestHandler, directory=out))` in a thread. Port 0 asks the OS for a free port, so there is no race and no collision; read the port from `server.server_address`.
+  5. Over HTTP: `GET /docs/synthetic/` answers 200 and holds the same table; the first `<script src>` and the first `<link rel="stylesheet">` of that page both answer 200 with a body.
+  6. `server.shutdown()` and `server.server_close()` in `finally`. On success, print one line (rows checked, bytes of HTML) and exit 0.
+- [x] `report-build`, with a `## comment`: run the fixture writer (`uv run python tools/stack/write_report_fixture.py`), delete `apps/web/out` so that a page removed from the source cannot survive in a stale export, `pnpm --filter web build`, then `uv run python tools/stack/check_report.py`. It needs neither the stack nor `.env`.
+- [x] CI job `report`: checkout, `setup-uv`, `setup-node` (reads `.node-version`), `pnpm/action-setup`, `uv sync --all-packages --frozen` as the other jobs do (it brings the pinned `pyarrow`; accept the cost rather than add a second pin), `pnpm install --frozen-lockfile`, `make report-build`. No Compose, no `.env`.
+- [x] `make docs-check` still passes with `apps/web` present. Leave its globs as they are (Markdown, YAML, JSON); add to `.prettierignore` only generated files that it picks up.
+
+**Verify the check is real:**
+
+- Replace `String()` with `Number()` in `snapshot.ts` once: `make report-build` must fail at the check, naming the lossy form. Restore.
+- Add a deliberate type error to `snapshot.ts`: the build must fail. Restore.
+- Rename the fixture: the build fails with the resolved path in the message. Restore.
+- Run `make report-build` twice: the second run passes and `git status --short` lists nothing the build generated.
+
+_As built (2026-12-09), all four run and restored:_ `Number()` in `snapshot.ts` fails at `check_report.py` with `Table does not match expected` and `Lossy integer 9007199254740992 found in the page` (the second message names the lossy form); a type error fails the build with `TS2322`; the fixture renamed after the writer ran (the writer runs first in `make report-build`, so the rename must come after it, then `pnpm build`) fails with `File not found on path "../../data/fixtures/report.parquet"`; two runs in a row pass and leave nothing in `git status`.
+
+**Not in this task**, so that nobody wonders: charts, visual design, search, any real content, the retrieval date and git commit that [ADR-0012](../adr/0012-nextjs-static-report-with-fumadocs.md) wants on every published page and its output size check (both arrive with the first real page, phase 08), and `basePath` (the site is served from a root).
+
+**Stop rule:** if the export fails because of Fumadocs, follow the fallback in [ADR-0012](../adr/0012-nextjs-static-report-with-fumadocs.md) instead of working around it. If `hyparquet` cannot read what `pyarrow` wrote, the ADR's own answer applies: change the writer options or the reader, and record which.
 
 **Commit:** `feat(web): export a static report shell`
 
 ## Task 10: Terraform shell
 
-**Files:** create `infra/terraform/terraform.tf`, `providers.tf`, `backend.tf`, `main.tf`, `modules/static_site/{main,variables,outputs}.tf`, `.terraform.lock.hcl`; modify `Makefile`, `ci.yml`, `infra/terraform/README.md`.
+**Files:** create `infra/terraform/terraform.tf`, `providers.tf`, `variables.tf`, `backend.tf`, `main.tf`, `modules/static_site/{main,variables,outputs}.tf`, `.terraform.lock.hcl`, and the root `.terraform-version`; modify `Makefile`, `ci.yml`, and `infra/terraform/README.md` (one line on how to bump the provider, see the last item). `.gitignore` already ignores `.terraform/`, `*.tfstate`* and `*.tfvars`; the lock file must not be ignored.
 
-- [ ] Pin `required_version` and the AWS provider in `terraform.tf`, the name HashiCorp's style guide gives the `terraform` block; local backend; the module is empty, and `main.tf` calls it, so `validate` covers it.
-- [ ] One source for the Terraform version. A root `.terraform-version` (read by version managers) repeats `required_version` and the CI pin. Keep it only if `CONTRIBUTING.md` tells people to use such a manager; otherwise drop it. Check whether `setup-terraform` can read it; if not, the CI job pins the version in its own input.
-- [ ] `terraform providers lock -platform=darwin_arm64 -platform=linux_amd64`, or CI rejects the lock file.
-- [ ] `tf-validate`: `fmt -check -recursive`, `init -backend=false`, `validate`. CI job `terraform` with no cloud credentials.
+**What each file holds.** The shell has no resource, so `validate` has nothing to type-check except the wiring below. That wiring is what the task delivers.
 
-**Verify:** `make tf-validate` passes with no AWS variables set.
+- `terraform.tf`: the `terraform` block with `required_version = "1.17.2"` and `required_providers` for `hashicorp/aws` at `version = "6.74.0"`, both exact, like every other pin in this phase. The lock file holds the hashes.
+- `providers.tf`: `provider "aws" { region = var.aws_region }` and nothing else: no profile, no keys, no `assume_role`.
+- `variables.tf`: `variable "aws_region"` with `type = string`, a `description`, and **no default**. [ADR-0008](../adr/0008-aws-static-publication-and-local-emulator.md) does not choose a region; phase 08 does. `validate` does not need a value.
+- `backend.tf`: `backend "local" { path = "terraform.tfstate" }`. Phase 08 replaces it with a remote backend. No state exists before an apply, and `validate` runs with `-backend=false`.
+- `modules/static_site/`: `variables.tf` with one input `name` (`string`, with `description`); `outputs.tf` with one output `name` returning `var.name`; `main.tf` holding only a `required_providers` entry for `hashicorp/aws` with `source` and no version (a module does not pin; the root does). The module has no resource. It is not completely empty on purpose: the input and the output are what make the call in `main.tf` something `validate` can check.
+- `main.tf`: `module "static_site" { source = "./modules/static_site", name = "mercury-report" }`.
+- Every variable and output has a `description`, and every variable a `type`, as HashiCorp's style guide asks.
+
+- [ ] The files above. `terraform fmt -recursive` leaves them unchanged.
+- [ ] **One source for the Terraform version:** `.terraform-version`**.** It is the repository's convention (`.python-version`, `.node-version`), and task 11 names it in `CONTRIBUTING.md`. `required_version` repeats it, and `terraform validate` fails when the two disagree with the installed binary, so a drift cannot go unnoticed. CI reads the file: check the `setup-terraform` README; if the action has no version-file input, add a step before it that writes `cat .terraform-version` to `$GITHUB_OUTPUT` and pass that to `terraform_version`. Set `terraform_wrapper: false` so that command output stays plain.
+- [ ] **The lock file, for the two platforms that run this code.** `terraform init -backend=false`, then `terraform providers lock -platform=darwin_arm64 -platform=linux_amd64` (the laptop and the runner). Commit `.terraform.lock.hcl`. Add another platform only when a documented setup uses it.
+- [ ] `tf-validate`, with a `## comment`, from the repository root: `terraform -chdir=infra/terraform fmt -check -recursive`, then `terraform -chdir=infra/terraform init -backend=false -input=false -lockfile=readonly`, then `terraform -chdir=infra/terraform validate`. `-lockfile=readonly` is what makes "CI rejects the lock file" true. Without it, `init` on the runner quietly adds a missing platform hash and passes, and the committed lock file is never checked.
+- [ ] CI job `terraform`: checkout, `setup-terraform` as above, `make tf-validate`. No cloud credentials, no `id-token` permission, `contents: read` only.
+- [ ] `infra/terraform/README.md` gains one line on bumping the provider: edit the version in `terraform.tf`, run `terraform init -upgrade -backend=false`, then `terraform providers lock` for both platforms, and commit the lock file. The rest of that README is task 11.
+
+**Verify:**
+
+- `env -i PATH="$PATH" HOME="$HOME" make tf-validate` passes, with no `AWS_*` variable in the environment.
+- After the run, `git status --short` shows no state file and no new untracked file (`.terraform/` is ignored).
+- The lock check is real: change the provider version in `terraform.tf` without touching the lock file, and `make tf-validate` must fail at `init`. Restore.
+- The first CI run is the only proof that the `linux_amd64` hash works. Do not call the task done before that run is green.
 
 **Commit:** `build(infra): add the terraform shell`
 
 ## Task 11: Close the phase
 
-- [ ] Update `architecture.md` (what is real now), `CONTRIBUTING.md` (prerequisites, setup, targets), the READMEs of the filled folders, and `README.md` status.
-- [ ] Follow `CONTRIBUTING.md` on a fresh clone in another folder, with the first stack stopped.
-- [ ] Run the acceptance block of the spec, in order. Record the output summary.
-- [ ] Repeat the queue and kill checks of task 8 on the final code.
-- [ ] Open the pull request with the template and the evidence. CI green.
-- [ ] After the merge: CI green on `main`; set the phase to `done`; update `roadmap.md`; write the phase 02 spec.
+**Where the evidence goes.** Add a section `Evidence, recorded <date>` to this task, in the format task 8 used: one table per check with the command or action, what was seen and the UTC time. The pull request body repeats it; the spec asks for the queue and kill checks "recorded in the pull request".
+
+**Documents.** Content is decided here; the owner writes the words.
+
+- [ ] `architecture.md`.
+  - Components table: mark the rows this phase made real (pipelines, report, local stack, the Terraform shell) and what each holds today, as against what phases 03–08 add.
+  - "Consistency and idempotency": add the mechanisms that now exist: the advisory transaction lock and delete-then-copy in Postgres, `REPLACE PARTITION` through a staging table in ClickHouse, the tag limit on `dagster/partition`, the `dbt_build` pool, and the control row written last. Carry over the pre-mortem caveat that an older `dataset_runs` success row is history, not proof of the current state of the stores, and that phase 05 must not read "latest success" as "current".
+  - "Observability": structured logs, `dagster/row_count` on every materialization, run monitoring with its 300 s limit.
+  - Leave "Failure modes" pointing at the brief.
+- [ ] `CONTRIBUTING.md`, today written for a repository with no code ("design phase", "Later in phase 01: Docker with Compose, Terraform"). Prerequisites: Docker with Compose and Terraform, with the version file and its role (`.terraform-version`), and the removal of the "later" paragraph. Setup: the full sequence from a clone to a green `make test` (`.env` creation by `make bootstrap`, the ports in `.env.example` and how to change them when they collide, the order of `bootstrap`, `materialize`, `test`, `report-build`, `tf-validate`). A table of the Make targets from `make help`. A line on tests that need the stack up.
+- [ ] READMEs of the folders this phase filled, each stating what the folder holds, how to run it and what it must not do: `apps/pipelines/README.md`, `apps/web/README.md`, `infra/docker/README.md`, `infra/terraform/README.md` (replace "a validated shell arrives in phase 01"), `tools/README.md` (the `tools/stack` scripts), `data/README.md` (`data/fixtures/` and that it is regenerated, never committed).
+- [ ] `README.md` status: replace "design phase … nothing described below is implemented yet" with what runs now, and update the folder map for the `apps/` and `infra/` folders that exist.
+- [ ] [ADR-0012](../adr/0012-nextjs-static-report-with-fumadocs.md): its status line says the build "is still to be proven in phase 01". Record the proof, or, if the fallback was used, write the new ADR the ADR asks for. Changing a status note is not changing the decision; tell the owner either way.
+- [ ] Read this plan once against the code, since the code wins: fold the "As built" notes that contradict the plan text (for example `context.run_id` against `context.run.run_id`) into the text, and refresh the "Checked on" dates and the versions of the table that changed.
+
+**Fresh clone.**
+
+- [ ] Push the branch, stop the first stack (`make down`; the ports would collide), and clone the branch into a new folder with a different name, so that Compose uses another project name. Follow `CONTRIBUTING.md` from the first line and nothing else, to a green `make test`.
+- [ ] Record every point where you needed something the document does not say. Each is a defect of `CONTRIBUTING.md`, to fix and then repeat from that point. Record the time to green and the final summary line of `make test`.
+
+**Acceptance block.** Run the block of the spec, in order, on the main clone. Record, for each line, the exit status, the summary line and the duration.
+
+- [ ] `make clean && make bootstrap` destroys the development volumes. That is expected here; say so in the evidence.
+- [ ] Both `make materialize` runs and the one after `make down && make up`: record, per partition, the row count in Parquet, Postgres and ClickHouse, and the number of `dataset_runs` rows. The counts do not move between runs; the `dataset_runs` rows grow by one per partition and run. Write down the commands you used to read them (`docker compose exec` with `psql` and `clickhouse-client`, or the output of `materialize.py` if it prints them), so the reviewer can repeat them.
+- [ ] `make bootstrap` the second time prints no change and leaves `.env` as it was (`diff` against a copy taken before).
+- [ ] `make help` lists every target the spec names, each with its comment, and the hooks installed by `make install-hooks` run Ruff and Pyright on a staged Python file.
+
+**Queue and kill checks.**
+
+- [ ] Task 8 recorded three checks on the running stack: one partition launched twice, `dbt_build_job` launched twice, and `dagster-code` killed mid-run. Repeat all three **if** `git diff --stat <commit of task 8> HEAD -- apps/pipelines infra/docker tools/stack/materialize.py` is not empty. If it is empty, the evidence of task 8 describes the final code: cite that commit and the section, and skip the repeat.
+- [ ] If repeated: put the temporary sleep back as task 8 did, record the same states with UTC times, remove the sleep, rebuild the three Dagster services and confirm with `git diff` that the sleep is gone. The kill check takes about six minutes.
+
+**Audit against the spec's Rules**, with the commands:
+
+- [ ] `grep -rn ':latest' infra apps tools --include='*.yaml' --include='Dockerfile'` finds nothing; no published port in `compose.yaml` lacks `127.0.0.1`; `grep -rn 'tools.spikes\|tools/spikes' apps` finds no import; no credential has a fallback value (`${VAR:-...}` on a credential in `compose.yaml`); `make scan-secrets` and `make docs-check` pass; the fixture under `data/fixtures/` and the files `git status` shows hold only synthetic rows.
+
+**Pull request.**
+
+- [ ] Open it with `.github/PULL_REQUEST_TEMPLATE.md`, section by section: "Data and analysis impact": none, synthetic data only; "Risks and impact": local ports, no cloud resource and no `apply`; "Out of scope": the spec's list; "Links": the spec, this plan, ADR-0012. "How to verify": the acceptance block. Paste the evidence tables. CI green on the branch.
+
+**After the merge.** On `main`, then a branch for the changes, never a commit on `main`:
+
+- [ ] CI is green on `main`.
+- [ ] Set the phase to `done` in `docs/specs/README.md` (the table) and in the header of the spec, which now says "ready".
+- [ ] Update `roadmap.md`, whose first line still says "No product code yet".
+- [ ] Write the phase 02 spec, deciding in it what happens to the `mercury.skeleton` code location (spec, "What the phase removes").
 
 ## Spec coverage
 

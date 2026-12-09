@@ -164,3 +164,12 @@ bootstrap: ## Bootstrap the local stack
 materialize: ## Materialize the data
 	@$(CHECK_UV)
 	@$(PYTHON) -m tools.stack.materialize
+
+.PHONY: report-build
+report-build: ## Build the report
+	@$(CHECK_UV)
+	@$(CHECK_PNPM)
+	@$(PYTHON) -m tools.stack.write_report_fixture
+	@rm -rf apps/web/out
+	@pnpm --filter web build
+	@$(PYTHON) -m tools.stack.check_report

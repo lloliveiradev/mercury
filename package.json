@@ -1,10 +1,11 @@
 {
   "name": "mercury",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Mercury",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "web:dev": "pnpm --filter web dev",
+    "web:build": "pnpm --filter web build",
+    "web:types:check": "pnpm --filter web types:check"
   },
   "keywords": [],
   "author": "",
