@@ -1,5 +1,16 @@
 name: mercury
 
+x-common-env: &common-env
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: 5432
+  CLICKHOUSE_HOST: clickhouse
+  CLICKHOUSE_PORT: 8123
+  S3_ENDPOINT_URL: http://seaweedfs:8333
+
+x-dagster-config: &dagster-config
+  - ./dagster/dagster.yaml:/opt/dagster/dagster_home/dagster.yaml:ro
+  - ./dagster/workspace.yaml:/opt/dagster/dagster_home/workspace.yaml:ro
+
 services:
   postgres:
     build: ./postgres
@@ -12,6 +23,8 @@ services:
     ports:
       # 25432 on the host, 5432 inside. Postgres keeps its listen port.
       - '127.0.0.1:${POSTGRES_PORT:?}:5432'
+    networks:
+      - mercury_network
     volumes:
       - pg-data:/var/lib/postgresql
     healthcheck:
@@ -32,6 +45,8 @@ services:
     ports:
       # Host HTTP port from CLICKHOUSE_PORT (default 38123). Native 9000 stays internal.
       - '127.0.0.1:${CLICKHOUSE_PORT:?}:8123'
+    networks:
+      - mercury_network
     volumes:
       - ch-data:/var/lib/clickhouse
     ulimits:
@@ -70,6 +85,8 @@ services:
       # Loopback only. S3 API on 8333; the filer UI on 8888 lists what was stored.
       - '127.0.0.1:${S3_PORT:?}:8333'
       - '127.0.0.1:${S3_FILER_PORT:?}:8888'
+    networks:
+      - mercury_network
     volumes:
       - swfs-data:/data
     healthcheck:
@@ -79,7 +96,131 @@ services:
       retries: 12
       start_period: 15s
 
+  dagster-code:
+    build:
+      context: ../..
+      dockerfile: apps/pipelines/Dockerfile
+    image: mercury_pipelines:${PIPELINES_IMAGE_TAG:?}
+    restart: always
+    env_file:
+      - ../../.env
+    environment:
+      <<: *common-env
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:?}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:?}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?}
+      S3_BUCKET: ${S3_BUCKET:?}
+    command:
+      [
+        'dagster',
+        'api',
+        'grpc',
+        '-h',
+        '0.0.0.0',
+        '-p',
+        '4000',
+        '--log-format',
+        'json',
+        '-m',
+        'mercury.skeleton.definitions',
+      ]
+    networks:
+      - mercury_network
+    healthcheck:
+      test: ['CMD', 'dagster', 'api', 'grpc-health-check', '-p', '4000']
+      interval: 15s
+      timeout: 10s
+      retries: 6
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+
+  dagster-daemon:
+    image: mercury_pipelines:${PIPELINES_IMAGE_TAG:?}
+    restart: on-failure
+    env_file:
+      - ../../.env
+    environment:
+      DAGSTER_HOME: /opt/dagster/dagster_home
+      <<: *common-env
+    command:
+      [
+        'dagster-daemon',
+        'run',
+        '--log-format',
+        'json',
+        '-w',
+        '/opt/dagster/dagster_home/workspace.yaml',
+      ]
+    volumes: *dagster-config
+    networks:
+      - mercury_network
+    healthcheck:
+      test: ['CMD', 'dagster-daemon', 'liveness-check']
+      interval: 15s
+      timeout: 10s
+      retries: 6
+      start_period: 20s
+    depends_on:
+      dagster-code:
+        condition: service_healthy
+
+  dagster-webserver:
+    image: mercury_pipelines:${PIPELINES_IMAGE_TAG:?}
+    restart: always
+    env_file:
+      - ../../.env
+    environment:
+      <<: *common-env
+    ports:
+      - '127.0.0.1:${DAGSTER_WEBSERVER_PORT:?}:3000'
+    command:
+      [
+        'dagster-webserver',
+        '-h',
+        '0.0.0.0',
+        '-p',
+        '3000',
+        '--log-format',
+        'json',
+        '-w',
+        '/opt/dagster/dagster_home/workspace.yaml',
+      ]
+    volumes: *dagster-config
+    networks:
+      - mercury_network
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/server_info')",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 6
+      start_period: 20s
+    depends_on:
+      dagster-daemon:
+        condition: service_healthy
+
 volumes:
   pg-data:
   ch-data:
   swfs-data:
+
+networks:
+  mercury_network:
+    driver: bridge
+    name: mercury_network

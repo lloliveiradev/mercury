@@ -1,0 +1,14 @@
+.env*
+!.env.example
+data
+.git
+.venv
+node_modules
+tools/spikes
+.agents
+apps/web
+apps/pipelines/dbt/target
+apps/pipelines/dbt/logs
+**/__pycache__
+.pytest_cache
+.ruff_cache

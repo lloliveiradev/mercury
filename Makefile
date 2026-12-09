@@ -93,6 +93,7 @@ validate: lint typecheck test-unit docs-check scan-secrets
 
 
 ##@ Containers
+export PIPELINES_IMAGE_TAG ?= $(shell git describe --always --dirty)
 COMPOSE := docker compose --env-file .env -f infra/docker/compose.yaml
 
 .PHONY: up
@@ -158,3 +159,8 @@ bootstrap: ## Bootstrap the local stack
 	@make up && echo "✅ Started Containers"
 	@$(PYTHON) -m tools.stack.create_bucket && echo "✅ Created S3 bucket"
 	@make migrate && echo "✅ Applied migrations"
+
+.PHONY: materialize
+materialize: ## Materialize the data
+	@$(CHECK_UV)
+	@$(PYTHON) -m tools.stack.materialize

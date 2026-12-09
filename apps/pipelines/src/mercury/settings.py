@@ -67,7 +67,6 @@ ENV_VAR_DEFS: dict[str, type] = {
     "POSTGRES_USER": str,
     "POSTGRES_PASSWORD": str,
     "POSTGRES_DB": str,
-    "DAGSTER_POSTGRES_DB": str,
     "CLICKHOUSE_HOST": str,
     "CLICKHOUSE_PORT": int,
     "CLICKHOUSE_USER": str,
@@ -79,6 +78,8 @@ ENV_VAR_DEFS: dict[str, type] = {
     "S3_ACCESS_KEY_ID": str,
     "S3_SECRET_ACCESS_KEY": str,
     "S3_BUCKET": str,
+    "DAGSTER_POSTGRES_DB": str,
+    "DAGSTER_WEBSERVER_PORT": int,
 }
 
 

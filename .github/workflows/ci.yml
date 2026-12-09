@@ -93,4 +93,8 @@ jobs:
       - run: uv python install
       - run: uv sync --all-packages
       - run: make bootstrap
+      - run: make materialize
+      - run: make materialize
       - run: make test
+      - if: failure() || cancelled()
+        run: docker compose --env-file .env -f infra/docker/compose.yaml logs

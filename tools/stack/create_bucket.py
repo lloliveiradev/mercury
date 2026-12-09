@@ -1,16 +1,16 @@
 import logging
 import os
+import sys
 
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from mercury.settings import load_settings
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-def create_bucket() -> None:
+def create_bucket() -> int:
     s3_settings = load_settings(os.environ).s3.__dict__
     client = boto3.client(
         "s3",
@@ -22,12 +22,19 @@ def create_bucket() -> None:
     try:
         client.head_bucket(Bucket=s3_settings["bucket"])
         logger.info(f"Bucket {s3_settings['bucket']} already exists")
+        return 0
     except ClientError as e:
         if e.response.get("Error", {}).get("Code") != "404":
-            raise e
+            logger.error(
+                f"Failed to create bucket {s3_settings['bucket']}: {str(e)}",
+                exc_info=True,
+            )
+            return 1
         client.create_bucket(Bucket=s3_settings["bucket"])
         logger.info(f"Bucket {s3_settings['bucket']} created")
+        return 0
 
 
 if __name__ == "__main__":
-    create_bucket()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    sys.exit(create_bucket())

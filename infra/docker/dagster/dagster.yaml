@@ -1,0 +1,36 @@
+storage:
+  postgres:
+    postgres_db:
+      hostname:
+        env: POSTGRES_HOST
+      port:
+        env: POSTGRES_PORT
+      username:
+        env: POSTGRES_USER
+      password:
+        env: POSTGRES_PASSWORD
+      db_name:
+        env: DAGSTER_POSTGRES_DB
+
+run_monitoring:
+  enabled: true
+  max_runtime_seconds: 300
+  poll_interval_seconds: 30
+  free_slots_after_run_end_seconds: 300
+
+concurrency:
+  runs:
+    tag_concurrency_limits:
+      - key: 'dagster/partition'
+        limit: 1
+        value:
+          applyLimitPerUniqueValue: true
+  pools:
+    default_limit: 1
+    granularity: run
+
+telemetry:
+  enabled: false
+
+nux:
+  enabled: true # disable in production
