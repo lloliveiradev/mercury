@@ -642,8 +642,8 @@ _As built (2026-12-09), all four run and restored:_ `Number()` in `snapshot.ts` 
 
 **Fresh clone.**
 
-- [ ] Push the branch, remove the first stack with `make clean`, and clone the branch into a new folder. `compose.yaml` fixes `name: mercury`, so a clone in another folder does **not** get another project name: it shares the containers and the volumes of the first clone. `make down` would leave the old volumes for the new clone to reuse, and the run would not start from empty stores as a new contributor's does. Follow `CONTRIBUTING.md` from the first line and nothing else, to a green `make test`.
-- [ ] Record every point where you needed something the document does not say. Each is a defect of `CONTRIBUTING.md`, to fix and then repeat from that point. Record the time to green and the final summary line of `make test`.
+- [x] Push the branch, remove the first stack with `make clean`, and clone the branch into a new folder. `compose.yaml` fixes `name: mercury`, so a clone in another folder does **not** get another project name: it shares the containers and the volumes of the first clone. `make down` would leave the old volumes for the new clone to reuse, and the run would not start from empty stores as a new contributor's does. Follow `CONTRIBUTING.md` from the first line and nothing else, to a green `make test`.
+- [x] Record every point where you needed something the document does not say. Each is a defect of `CONTRIBUTING.md`, to fix and then repeat from that point. Record the time to green and the final summary line of `make test`.
 
 **Acceptance block.** Run the block of the spec, in order, on the main clone. Record, for each line, the exit status, the summary line and the duration.
 
@@ -718,6 +718,17 @@ for k in ("2000", "2001"):
 2. **Every `make up` recreates containers with nothing changed.** Two `make up` in a row on a healthy stack each printed `Recreate` for `mercury-postgres-1` twice (once per `up` step) and for the three Dagster containers. The volumes are kept and no data changes, but the second `make bootstrap` is not free of changes as the spec wants: it restarts the stores. Likely the containerd image store of Docker Desktop with `up --build`; not confirmed on the Linux runner.
 3. **The Ruff hooks race.** `pre-commit` has `parallel: true`, and `ruff-check --fix` and `ruff-format` both rewrite the same staged files. In the hook run above the file ended up **unformatted**: the check's fix was written after the format and overwrote it. A commit can therefore carry unformatted Python, which the `lint` CI job then rejects. Running both in one command (`ruff check --fix` then `ruff format`), or ordering them, removes the race.
 4. **Pulls of `mercury_pipelines`.** After a tag change, `make up` prints `pull access denied for mercury_pipelines` for `dagster-daemon` and `dagster-webserver`, which name the image without a `build`; Compose then builds it through `dagster-code` and goes on. Noise only; `pull_policy: build` or `never` on the two services silences it.
+
+**Fresh clone**, after the branch was pushed at `426d85a`. `make clean` on the main clone (23:36:13–23:36:27), then `git clone --branch phase/01-walking-skeleton` into a new folder, and only the commands of `CONTRIBUTING.md`, "Setup":
+
+| Command            | Exit | Duration | Start–end (UTC)   | Summary line                      |
+| ------------------ | ---- | -------- | ----------------- | --------------------------------- |
+| `git clone`        | 0    | 1.2 s    | 23:36:27–23:36:28 |                                   |
+| `make bootstrap`   | 0    | 52.0 s   | 23:36:28–23:37:20 | `✅ Applied migrations`           |
+| `make materialize` | 0    | 46.9 s   | 23:37:20–23:38:07 | `INFO Materialization complete`   |
+| `make test`        | 0    | 65.5 s   | 23:38:07–23:39:13 | `48 passed, 3 warnings in 32.09s` |
+
+Time to green, from `make clean` to the end of `make test`: 179.2 s. Nothing outside `CONTRIBUTING.md` was needed. The machine already had the prerequisites, the uv and pnpm caches and the Docker base images, so a first machine takes longer; the document does not promise a time.
 
 **Queue and kill checks** were not repeated: `git diff --stat 2a5f053 HEAD -- apps/pipelines infra/docker tools/stack/materialize.py` is empty, so the evidence of task 8 (commit `2a5f053`, section "Evidence, recorded 2026-12-09 on the running stack") describes the final code.
 
