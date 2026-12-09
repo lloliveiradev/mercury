@@ -102,3 +102,12 @@ Integration tests never touch development data: they create and drop `<POSTGRES_
 Every test target runs `dbt parse` first, because `mercury.dbt_assets` reads `dbt/target/manifest.json` at import. The parse reads `.env`; it needs no running ClickHouse.
 
 Tests and scripts that materialize in process bypass the queue and the pools. Do not point them at the development databases.
+
+## Rules
+
+- No real data in this phase: every table and asset here is synthetic, and its name says so.
+- Importing a `mercury` module reads no environment and loads no `.env`; entry points get the environment from `uv run --env-file`.
+- Alembic owns every Postgres DDL of the Mercury database, the PostGIS extension included, and never touches Dagster's database. The files in `clickhouse/ddl/` own the ClickHouse tables; dbt owns only the models it creates.
+- A loader never commits: the asset owns the transaction. ClickHouse SQL never names a database; the client carries it.
+- `mercury.definitions` holds product code only; synthetic code stays in `mercury.skeleton`.
+- Nothing here imports from `tools/spikes`.

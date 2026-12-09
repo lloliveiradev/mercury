@@ -22,7 +22,7 @@ The order is bottom-up, and each task ends with something that runs. CI starts i
 
 ## Versions
 
-Checked on 2026-11-28; the Dagster rows on 2026-12-08, against `uv.lock`; the web rows on 2026-12-09, against `pnpm-lock.yaml`. Check again before pinning.
+Checked on 2026-11-28; the Dagster rows on 2026-12-08, against `uv.lock`; the web rows on 2026-12-09, against `pnpm-lock.yaml`. On 2026-12-09 (task 11) every row was read again against what the code pins: `uv.lock`, the two `package.json`, `.node-version`, `.python-version`, `.terraform-version`, the image tags and `ci.yml`. All match. Check again with the vendors before the next pin.
 
 | Item                                          | Version                                         |
 | --------------------------------------------- | ----------------------------------------------- |
@@ -40,7 +40,7 @@ Checked on 2026-11-28; the Dagster rows on 2026-12-08, against `uv.lock`; the we
 | clickhouse-connect                            | 1.13.0                                          |
 | psycopg / SQLAlchemy                          | 3.3.9 / 2.1.9                                   |
 | Alembic / pyarrow / boto3                     | 1.20.1 / 26.0.1 / 1.44.13                       |
-| uuid_utils / python-dotenv                    | 1.3.0 / declare the installed version           |
+| `uuid-utils`                                  | 1.3.0 (`python-dotenv` dropped in task 3)       |
 | Ruff / Pyright / pytest                       | 0.17.6 / 1.1.414 / 9.2.0                        |
 | Prettier                                      | 3.10.1                                          |
 | Next.js / React                               | 16.4.6 / 19.3.1                                 |
@@ -174,17 +174,17 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 
 **Files:** create `pyproject.toml`, `.python-version`, `apps/pipelines/pyproject.toml`, `apps/pipelines/src/mercury/__init__.py`, `apps/pipelines/tests/unit/test_package.py`, `package.json`, `pnpm-workspace.yaml`, `.node-version`; modify `Makefile`, `lefthook.yml`, `.github/workflows/ci.yml`, `.prettierignore`, `.gitignore`, `CONTRIBUTING.md`.
 
-**Produces:** targets `lint`, `typecheck`, `test-unit`, `docs-check`, `docs-fmt`; package `mercury`.
+**Produces:** targets `lint`, `typecheck`, `test-unit`, `docs-check`, `docs-fmt`, `validate`; package `mercury`.
 
 - [x] Root `pyproject.toml`: workspace member `apps/pipelines`; dev group with Ruff, `pyright[nodejs]`, pytest, `dagster-graphql`; `[tool.ruff]` with `extend-exclude` for `.agents` and `tools/spikes`; `[tool.pyright]` with the same exclusions; `[tool.pytest.ini_options]` with an `integration` marker.
 - [x] Package `pyproject.toml` with the runtime dependencies pinned as above (`dagster-dbt[dbt-core]`, not the `dbt` extra).
-- [x] Write `test_package.py::test_package_imports`, run `make test-unit`, then create the package.
+- [x] Write `test_package.py::test_imports` and `test_pinned_versions`, run `make test-unit`, then create the package.
 - [x] `uv lock && uv sync --all-packages`. Then run `uv sync` inside `tools/spikes`: it must keep working as its own project.
 - [x] Prettier in `package.json`; `docs-check`, `docs-fmt` and the lefthook command use `pnpm exec prettier`. Add `pnpm-lock.yaml` to `.prettierignore`.
-- [x] lefthook: Ruff check and format on staged Python, Pyright on the project. Fail when a tool is missing, instead of skipping.
+- [x] lefthook: Ruff check and format on staged Python, which fix and restage the files; Pyright on the project, which fails the commit. Fail when a tool is missing, instead of skipping.
 - [x] CI jobs `format`, `gitleaks`, `lint` (check and `format --check`), `typecheck`, `unit`. Each runs its make target; the gitleaks job installs the pinned binary and runs `make scan-secrets`. Pin every action.
 
-**As built, differing from the text above:**
+**As built, folded into the text above in task 11:**
 
 - The hooks **fix** instead of failing: `ruff check --fix` and `ruff format` rewrite the staged Python and restage it. Only Pyright and gitleaks fail the commit. The hook list also carries `author` and `prettier`.
 - `test_package.py` holds `test_imports` (every runtime distribution imports) and `test_pinned_versions` (the installed version equals the pin). Both belong here: they are the only guard that the lock file still matches the version table.
@@ -249,7 +249,7 @@ The "inside containers" column is what a **container** must see. This task has n
 - [x] Integration tests: `test_migrations_apply_twice`; `test_models_match_migrated_schema` (Alembic `check` finds nothing); `test_postgis_is_installed`; `test_clickhouse_ddl_applies_twice`.
 - [x] CI job `integration`: copy `.env.example` to `.env`, `make bootstrap`, `make test`.
 
-**Verify:** `make clean && make bootstrap && make bootstrap && make test` passes; `.env` is unchanged by the second run. Also `make test-unit` with no `.env` present and an empty environment, because that is what the `unit` CI job runs.
+**Verify:** `make clean && make bootstrap && make bootstrap && make test` passes; `.env` is unchanged by the second run. Also `make test-unit` with no `.env` present and an empty environment, because that is what the `unit` CI job ran at the time. From task 7 on, `make test-unit` runs `dbt parse` first, which needs `.env`, and the `unit` job copies `.env.example`; pytest itself still runs without the environment.
 
 ### Task 3 follow-ups, to close before task 4
 
@@ -343,7 +343,7 @@ Tests:
 - [x] `load_clickhouse.py`: staging table named from the real Dagster `run_id` (`synthetic_round_trip__stg_<run id without hyphens>`), created, truncated, inserted, `REPLACE`/`DROP PARTITION`d, dropped in `finally`. No statement addresses a store with a hardcoded database name: the resource's client already carries the right one.
 - [x] Both loaders reject a key outside `PARTITIONS` with `UnknownPartitionError` before building any SQL and before taking the lock.
 - [x] `synthetic_postgres` opens `with context.resources.postgres.engine().begin() as conn:` around both the load and the count, so the commit happens on leaving the block. Never a bare `.connect()`/`.close()` without a `.commit()`, and never the resource's `Engine` passed where the loader's signature asks for a `Connection`.
-- [x] `synthetic_clickhouse` passes `context.run_id` into `load_clickhouse.replace_partition`, so the staging table name is tied to the actual run, never to a value generated inside the loader itself.
+- [x] `synthetic_clickhouse` passes `context.run.run_id` into `load_clickhouse.replace_partition`, so the staging table name is tied to the actual run, never to a value generated inside the loader itself.
 
 **Tests, for each store:**
 
@@ -369,7 +369,7 @@ Two review passes were needed: the first found a crash the first implementation 
 - [x] **The asset passed the wrong object to the loader.** `synthetic_postgres` called `lpg.replace_partition(engine, ...)` with the `Engine` itself, not a `Connection`. SQLAlchemy 2.1 removed `Engine.execute()`, so materializing the asset for real raised `AttributeError` on the first statement. No test caught it: `test_failed_check_runs_no_load` never reaches the loader, because the blocking check stops the run first, and the loader-level tests call `replace_partition` with a `Connection`/`Engine` they already manage correctly themselves.
 - [x] **The first fix traded a loud crash for a silent one.** Changed to `conn = engine.connect()` ... `conn.close()`, with no `.commit()`. A `Connection` closed with an open transaction rolls it back; the asset still returned the right row count, because it reads inside its own uncommitted transaction, but left nothing behind once it closed. Fixed to `with engine.begin() as conn:`, which is what the "Who owns the transaction" rule already said above — the rule was right, nothing enforced it. Verified by materializing `synthetic_postgres` directly against the test database and reading the count back through a second, independent connection.
 - [x] **ClickHouse SQL addressed a hardcoded database,** `mercury_test`**.** `_create_and_clean_stg`, `_replace_or_drop_partition` and `count_partition` all referenced `mercury_test.synthetic_round_trip` literally. The client already carries the right database (`ClickHouseResource.client()` sets it); in any environment where `CLICKHOUSE_DB` is not literally `mercury_test` — everywhere outside this one test fixture's name — the asset would fail. Fixed to address `synthetic_round_trip` unqualified, as this task's own SQL sketches above already showed.
-- [x] **The staging table name never carried the real run id.** `replace_partition` took an optional `stg_name`, generated from a fresh random UUID when absent, and the asset never passed one. A worker killed mid-load would leave a staging table no retry could ever find again by name, defeating the point of naming it after the run. Fixed to the signature this task already specifies above (`run_id: str`, no default), wired from `context.run_id`.
+- [x] **The staging table name never carried the real run id.** `replace_partition` took an optional `stg_name`, generated from a fresh random UUID when absent, and the asset never passed one. A worker killed mid-load would leave a staging table no retry could ever find again by name, defeating the point of naming it after the run. Fixed to the signature this task already specifies above (`run_id: str`, no default), wired from `context.run.run_id`.
 - [x] **A second, parallel ClickHouse test fixture reinvented the schema.** `ch_client` created its own `<db>_test` database and its own `synthetic_round_trip` table with `String` columns, instead of depending on `ch_engine` (task 3), which already owns that database and applies the real DDL (`Int64`). Because pytest resolves session fixtures in file-collection order and `test_load_clickhouse.py` collects before `test_schema.py`, the wrong-typed table was created first and the real DDL's `CREATE TABLE IF NOT EXISTS` silently no-opped against it — the ClickHouse load tests ran green against a schema that cannot exist in any real environment, and `test_clickhouse_ddl_applies_twice` could not catch it, because it only compares the file names `apply_ddl` returns, not column types. Fixed by making `ch_client` depend on `ch_engine` and open a native client on the same already-migrated database, instead of creating its own.
 - [x] **Three Postgres tests committed through the** `pg_session` **savepoint fixture.** `conn.commit()` on a connection obtained from `pg_session` deassociates the savepoint (`SAWarning: transaction already deassociated from connection`) and persists data for real instead of letting the fixture roll it back on teardown. Three tests then depended on that leaked state and on running in file-definition order — `test_fewer_rows_leaves_only_new_rows` asserted a starting count of 100 it never loaded itself, only true because an earlier test had quietly committed it. Rewritten so each test sets up its own starting state and never commits, matching the self-contained pattern `test_load_clickhouse.py` already used.
 
@@ -383,19 +383,19 @@ Two review passes were needed: the first found a crash the first implementation 
 
 ## Task 6: Control record
 
-**Files:** create `skeleton/record.py`, `tests/unit/test_record.py`, `tests/integration/test_round_trip.py`; modify `assets.py`, `definitions.py`.
+**Files:** create `skeleton/record.py`, `tests/unit/test_record.py`, `tests/integration/test_round_trip.py`; modify `skeleton/assets.py`.
 
 **Produces:**
 
 - `ensure_counts_agree(counts: Mapping[str, int]) -> int` for exactly the keys `parquet`, `postgres`, `clickhouse`. It returns the single shared count, raises `CountMismatchError` when they differ — with every store and its count in the message, so the log says which store is behind — and raises it as well when a key is missing. Zero rows in all three is agreement, not a failure.
 - `record_load(conn: sqlalchemy.Connection, dataset: str, partition_key: str, run_id: str, row_count: int) -> None`: one `INSERT ... ON CONFLICT (dataset, partition_key, run_id) DO UPDATE SET row_count = excluded.row_count, completed_at = now()`, through the Postgres dialect's `insert(...).on_conflict_do_update(...)`. `completed_at` is refreshed on conflict: the row means "this is what the last attempt of this run loaded". `id` is left to the column default, so a retry keeps the id it already had.
-- Asset `synthetic_load_record`, `deps=[synthetic_postgres, synthetic_clickhouse]`. It takes the counts from the stores, never from upstream outputs: it reads the object with `parquet.read_table` for the `parquet` count and calls each `count_partition` for the other two. `run_id` is `context.run_id`, `dataset` is the `DATASET` constant, `partition_key` is `context.partition_key`. It records `dagster/row_count` too.
-- Job `round_trip_job = dg.define_asset_job("round_trip_job", selection=..., partitions_def=PARTITIONS_DEF)` over the four assets, so a run always carries one partition.
+- Asset `synthetic_load_record`, `deps=[synthetic_postgres, synthetic_clickhouse]`. It takes the counts from the stores, never from upstream outputs: it reads the object with `parquet.read_table` for the `parquet` count and calls each `count_partition` for the other two. `run_id` is `context.run.run_id`, `dataset` is the `DATASET` constant, `partition_key` is `context.partition_key`. It records `dagster/row_count` too.
+- Job `round_trip_job = dg.define_asset_job("round_trip_job", selection=...)` over the four assets, in `skeleton/assets.py`. Each of the four assets declares `partitions_def=PARTITIONS_DEF`, and the job takes its partitioning from them, so a run always carries one partition.
 
 - [x] Unit: `test_counts_agree_returns_count`; `test_counts_disagree_raises` (the message names the disagreeing stores); `test_missing_store_raises`; `test_zero_everywhere_agrees`.
 - [x] Integration: `test_round_trip_counts_per_partition` — materialize both partitions, then assert the count in each of the three stores per partition and one `dataset_runs` row per partition. `test_second_run_adds_one_row_and_keeps_counts` — a second materialization of one partition leaves the store counts equal and `dataset_runs` with two rows for that partition, because the run id differs. `test_same_run_id_upserts` — call `record_load` twice with the same triple and different row counts: one row, the later `row_count`, and a `completed_at` that moved. `test_failed_clickhouse_load_leaves_no_row` — materialize with the `clickhouse` resource configured to a database that does not exist, `raise_on_error=False`; the run fails, `synthetic_load_record` has no materialization and `dataset_runs` has no row for that run id.
 
-**As built, differing from the text above:**
+**As built, folded into the text above in task 11:**
 
 - `context.run.run_id`**, not** `context.run_id`**.** `run_id` on the execution context is deprecated in the pinned Dagster. `synthetic_clickhouse` (task 5) and `synthetic_load_record` read the run id from `context.run.run_id`. Wherever this plan writes `context.run_id`, read `context.run.run_id`.
 - `round_trip_job` **has no** `partitions_def`**.** That parameter of `define_asset_job` is deprecated: the job takes its partitioning from the selected assets. All four assets therefore declare `partitions_def=PARTITIONS_DEF`, which also records each materialization against its partition.
@@ -406,17 +406,17 @@ Two review passes were needed: the first found a crash the first implementation 
 
 ## Task 7: dbt model through Dagster
 
-**Files:** create `dbt/dbt_project.yml`, `dbt/profiles.yml`, `dbt/models/sources.yml`, `dbt/models/synthetic_partition_counts.sql` and `.yml`, `dbt_assets.py`, `tests/integration/test_dbt.py`; modify `definitions.py`, `Makefile`, `ci.yml` (the `unit` job now needs `.env` from `.env.example`).
+**Files:** create `dbt/dbt_project.yml`, `dbt/profiles.yml`, `dbt/models/sources.yml`, `dbt/models/synthetic_partition_counts.sql` and `.yml`, `dbt_assets.py`, `tests/unit/test_dbt.py`, `tests/integration/test_dbt_asset.py`; modify `Makefile`, `ci.yml` (the `unit` job now needs `.env` from `.env.example`). `definitions.py` does not change: task 8 decides where the dbt asset and job are loaded.
 
 **Produces:** dbt model `synthetic_partition_counts` (`partition_key`, `row_count`) with a `unique` test on `partition_key`; asset `dbt_assets_synthetic` in pool `dbt_build`; job `dbt_build_job`; resource `dbt`.
 
 - [x] `profiles.yml` takes every value from `env_var()` without defaults, HTTP port.
 - [x] The source declares `meta.dagster.asset_key: ["synthetic_clickhouse"]` and takes its schema from `CLICKHOUSE_DB`, so that tests build against the test database.
-- [x] `DbtProject.prepare_if_dev()` locally; `make test-unit` runs `dbt parse` first. Confirm that `parse` needs no running ClickHouse.
+- [x] `DbtProject.prepare_if_dev()` locally; every test target (`test-unit`, `test-integration`, `test`) runs `dbt parse` first, with `--env-file`. Confirm that `parse` needs no running ClickHouse.
 - [x] Row counts: add `fetch_row_counts()` to the dbt event stream (it skips views, so materialize the model as a table) and confirm it works with ClickHouse.
-- [x] Tests: `test_dbt_source_links_to_clickhouse_asset` (the model's parent key is `synthetic_clickhouse`); `test_dbt_test_is_an_asset_check`; `test_model_counts_match_source`.
+- [x] Tests: `test_dbt_source_links_to_clickhouse_asset` (the model's parent key is `synthetic_clickhouse`) and `test_dbt_test_is_an_asset_check` in `tests/unit/test_dbt.py`, which need only the manifest; `test_model_counts_match_source` in `tests/integration/test_dbt_asset.py`.
 
-**As built, differing from the text above:**
+**As built, folded into the text above in task 11:**
 
 - **Every test target runs** `dbt parse` **first, not only** `test-unit`**.** `@dbt_assets` reads `manifest.json` when `mercury.dbt_assets` is imported, and `prepare_if_dev()` parses only under `dagster dev`, never under pytest. Any test that imports the module therefore needs the manifest. With the parse only in `test-unit`, the `integration` CI job, which runs `make test` on a fresh checkout, failed at collection with `DagsterDbtManifestNotFoundError`. `test-unit`, `test-integration` and `test` now parse first.
 - **The parse needs** `.env`**; the unit tests do not.** `profiles.yml` and `sources.yml` read `env_var()` without defaults, so the parse step runs with `--env-file`, and the `unit` CI job copies `.env.example`. pytest in `test-unit` still runs without `--env-file`, so a unit test that silently depends on the environment still fails. `make test-unit` with no `.env` present, a check task 3 asked for, now stops at the parse step; that is expected.
@@ -433,13 +433,13 @@ Two review passes were needed: the first found a crash the first implementation 
 
 ## Task 8: Dagster services and materialize
 
-**Files:** create `apps/pipelines/Dockerfile`, `.dockerignore`, `infra/docker/dagster/dagster.yaml`, `infra/docker/dagster/workspace.yaml`, `apps/pipelines/src/mercury/skeleton/definitions.py`, `tests/unit/test_skeleton_location.py`, `tools/stack/materialize.py`; modify `compose.yaml`, `.env.example`, `apps/pipelines/pyproject.toml`, `tests/unit/test_package.py`, `Makefile`, `ci.yml`.
+**Files:** create `apps/pipelines/Dockerfile`, `.dockerignore`, `infra/docker/dagster/dagster.yaml`, `infra/docker/dagster/workspace.yaml`, `apps/pipelines/src/mercury/skeleton/definitions.py`, `tests/unit/test_skeleton_location.py`, `tools/stack/materialize.py`; modify `compose.yaml`, `.env.example`, `apps/pipelines/pyproject.toml`, `tests/unit/test_package.py`, `tools/stack/create_bucket.py`, `Makefile`, `ci.yml`.
 
 **Produces:** services `dagster-code` (gRPC, port 4000, internal), `dagster-webserver` (published on `DAGSTER_WEBSERVER_PORT`), `dagster-daemon`, all from one image; the code location module `mercury.skeleton.definitions`; target `materialize`.
 
 **Decisions, taken by the owner on 2026-12-08.** The Dagster instance and workspace files live in `infra/docker/dagster/`, next to the compose file that mounts them. Pools use `granularity: run`, so a second dbt build waits in the queue, the same evidence as the per-partition limit. One code location, the module `mercury.skeleton.definitions`. It merges the product definitions (the three store resources from `mercury.definitions`, not copied) with the four skeleton assets, `dbt_assets_synthetic`, `round_trip_job`, `dbt_build_job` and the `dbt` resource. `mercury.definitions` stays as it is, free of synthetic code. One location keeps one gRPC server, one service and no `repository_location_name` in `materialize.py`. The phase 02 spec decides whether this location stays as a smoke test (spec, "What the phase removes").
 
-- [x] Dependencies: add `dagster-webserver==1.13.32` and `dagster-postgres==0.29.32` to the pipelines runtime dependencies. The webserver needs the first; the Postgres storage in `dagster.yaml` needs the second, and neither is installed today. Add both to `PINNED` and `IMPORTS` in `test_package.py`, and to the version table.
+- [x] Dependencies (`uuid_utils` is written `uuid-utils`, its distribution name, wherever a pin names it): add `dagster-webserver==1.13.32` and `dagster-postgres==0.29.32` to the pipelines runtime dependencies. The webserver needs the first; the Postgres storage in `dagster.yaml` needs the second, and neither is installed today. Add both to `PINNED` and `IMPORTS` in `test_package.py`, and to the version table.
 - [x] `.env.example` gains `DAGSTER_WEBSERVER_PORT=23000`. An existing `.env` then fails the `bootstrap` check until the variable is added; that is the expected behaviour (pre-mortem).
 - [x] Container view of the variables, deferred from task 2: each Dagster service gets the variables from `.env` and overrides `POSTGRES_HOST=postgres`, `POSTGRES_PORT=5432`, `CLICKHOUSE_HOST=clickhouse`, `CLICKHOUSE_PORT=8123`, `S3_ENDPOINT_URL=http://seaweedfs:8333`. Credentials keep `${VAR:?}`.
 - [x] `.dockerignore` excludes `.env*` (keep `.env.example`), `data`, `.git`, `.venv`, `node_modules`, `tools/spikes`, `.agents`, `apps/web`, `apps/pipelines/dbt/target`, `apps/pipelines/dbt/logs`, `**/__pycache__`, `.pytest_cache`, `.ruff_cache`. Check it before the first build: the build context is the repository root, and a local `target/` holds a manifest parsed against the development database.
@@ -504,9 +504,9 @@ created by the run may not have been fully cleaned up."). The runs query did not
 partition, launched again as `a6dcdb2d-e828-4b2a-ad0c-1ba072bcea63`, finished `SUCCESS` (start
 03:27:21.573Z, end 03:29:28.358Z) and wrote `dataset_runs` at 03:29:27.812Z.
 
-**As built, differing from the text above:**
+**As built, folded into the text above in task 11:**
 
-- `tools/stack/create_bucket.py` **changed, though it is not in the file list.** `create_bucket()` returns an exit code: 0 when the bucket exists or was created, 1 when `head_bucket` fails with an error other than `404`, which it now logs with the traceback instead of raising. Logging is configured only under `__main__`, so importing the module no longer configures the root logger.
+- `tools/stack/create_bucket.py` **changed, though it was not in the file list.** `create_bucket()` returns an exit code: 0 when the bucket exists or was created, 1 when `head_bucket` fails with an error other than `404`, which it now logs with the traceback instead of raising. Logging is configured only under `__main__`, so importing the module no longer configures the root logger.
 - **The dependency** `uuid_utils` **is written** `uuid-utils`**,** its normalized distribution name, as `uv.lock` lists it, in `pyproject.toml` and in `PINNED` in `test_package.py`. The import name stays `uuid_utils`.
 
 **Commit:** `feat(infra): run dagster in the local stack`
@@ -518,7 +518,7 @@ partition, launched again as `a6dcdb2d-e828-4b2a-ad0c-1ba072bcea63`, finished `S
 **Produces:**
 
 - `type SyntheticRow = { rowId: string; label: string; value: string }` and `readSnapshot(src: string): Promise<SyntheticRow[]>`, with every integer returned as a string.
-- `SyntheticTable`, an async server component with the prop `src: string` (the path handed to `readSnapshot`). The MDX page renders `<SyntheticTable src="../../data/fixtures/report.parquet" />`. The component is registered for MDX in the scaffold's `src/omponents/mdx.tsx`, which may import Fumadocs; `snapshot.ts` and `synthetic-table.tsx` may not, and neither carries `'use client'` (they read the file system).
+- `SyntheticTable`, an async server component with the prop `src: string` (the path handed to `readSnapshot`). The MDX page renders `<SyntheticTable src="../../data/fixtures/report.parquet" />`. The component is registered for MDX in the scaffold's `src/components/mdx.tsx`, which may import Fumadocs; `snapshot.ts` and `synthetic-table.tsx` may not, and neither carries `'use client'` (they read the file system).
 - The fixture `data/fixtures/report.parquet`, its sidecar `data/fixtures/report.expected.json`, and the target `report-build`.
 
 **The contract between Python and the page.** Everything in this block is decided; nothing is left to the implementer.
@@ -574,7 +574,7 @@ The page and the table, which the check reads:
   4. Serve the folder in process, not through a `python -m http.server` subprocess: `ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(SimpleHTTPRequestHandler, directory=out))` in a thread. Port 0 asks the OS for a free port, so there is no race and no collision; read the port from `server.server_address`.
   5. Over HTTP: `GET /docs/synthetic/` answers 200 and holds the same table; the first `<script src>` and the first `<link rel="stylesheet">` of that page both answer 200 with a body.
   6. `server.shutdown()` and `server.server_close()` in `finally`. On success, print one line (rows checked, bytes of HTML) and exit 0.
-- [x] `report-build`, with a `## comment`: run the fixture writer (`uv run python tools/stack/write_report_fixture.py`), delete `apps/web/out` so that a page removed from the source cannot survive in a stale export, `pnpm --filter web build`, then `uv run python tools/stack/check_report.py`. It needs neither the stack nor `.env`.
+- [x] `report-build`, with a `## comment`: run the fixture writer (`uv run python -m tools.stack.write_report_fixture`), delete `apps/web/out` so that a page removed from the source cannot survive in a stale export, `pnpm --filter web build`, then `uv run python -m tools.stack.check_report`. It needs neither the stack nor `.env`: both scripts run with `uv run`, without `--env-file` (fixed in task 11, see its evidence).
 - [x] CI job `report`: checkout, `setup-uv`, `setup-node` (reads `.node-version`), `pnpm/action-setup`, `uv sync --all-packages --frozen` as the other jobs do (it brings the pinned `pyarrow`; accept the cost rather than add a second pin), `pnpm install --frozen-lockfile`, `make report-build`. No Compose, no `.env`.
 - [x] `make docs-check` still passes with `apps/web` present. Leave its globs as they are (Markdown, YAML, JSON); add to `.prettierignore` only generated files that it picks up.
 
@@ -629,37 +629,99 @@ _As built (2026-12-09), all four run and restored:_ `Number()` in `snapshot.ts` 
 
 **Documents.** Content is decided here; the owner writes the words.
 
-- [ ] `architecture.md`.
+- [x] `architecture.md`.
   - Components table: mark the rows this phase made real (pipelines, report, local stack, the Terraform shell) and what each holds today, as against what phases 03–08 add.
   - "Consistency and idempotency": add the mechanisms that now exist: the advisory transaction lock and delete-then-copy in Postgres, `REPLACE PARTITION` through a staging table in ClickHouse, the tag limit on `dagster/partition`, the `dbt_build` pool, and the control row written last. Carry over the pre-mortem caveat that an older `dataset_runs` success row is history, not proof of the current state of the stores, and that phase 05 must not read "latest success" as "current".
   - "Observability": structured logs, `dagster/row_count` on every materialization, run monitoring with its 300 s limit.
   - Leave "Failure modes" pointing at the brief.
-- [ ] `CONTRIBUTING.md`, today written for a repository with no code ("design phase", "Later in phase 01: Docker with Compose, Terraform"). Prerequisites: Docker with Compose and Terraform, with the version file and its role (`.terraform-version`), and the removal of the "later" paragraph. Setup: the full sequence from a clone to a green `make test` (`.env` creation by `make bootstrap`, the ports in `.env.example` and how to change them when they collide, the order of `bootstrap`, `materialize`, `test`, `report-build`, `tf-validate`). A table of the Make targets from `make help`. A line on tests that need the stack up.
-- [ ] READMEs of the folders this phase filled, each stating what the folder holds, how to run it and what it must not do: `apps/pipelines/README.md`, `apps/web/README.md`, `infra/docker/README.md`, `infra/terraform/README.md` (replace "a validated shell arrives in phase 01"), `tools/README.md` (the `tools/stack` scripts), `data/README.md` (`data/fixtures/` and that it is regenerated, never committed).
-- [ ] `README.md` status: replace "design phase … nothing described below is implemented yet" with what runs now, and update the folder map for the `apps/` and `infra/` folders that exist.
-- [ ] [ADR-0012](../adr/0012-nextjs-static-report-with-fumadocs.md): its status line says the build "is still to be proven in phase 01". Record the proof, or, if the fallback was used, write the new ADR the ADR asks for. Changing a status note is not changing the decision; tell the owner either way.
-- [ ] Read this plan once against the code, since the code wins: fold the "As built" notes that contradict the plan text (for example `context.run_id` against `context.run.run_id`) into the text, and refresh the "Checked on" dates and the versions of the table that changed.
+- [x] `CONTRIBUTING.md`, today written for a repository with no code ("design phase", "Later in phase 01: Docker with Compose, Terraform"). Prerequisites: Docker with Compose and Terraform, with the version file and its role (`.terraform-version`), and the removal of the "later" paragraph. Setup: the full sequence from a clone to a green `make test` (`.env` creation by `make bootstrap`, the ports in `.env.example` and how to change them when they collide, the order of `bootstrap`, `materialize`, `test`, `report-build`, `tf-validate`). A table of the Make targets from `make help`. A line on tests that need the stack up.
+- [x] READMEs of the folders this phase filled, each stating what the folder holds, how to run it and what it must not do: `apps/pipelines/README.md`, `apps/web/README.md`, `infra/docker/README.md`, `infra/terraform/README.md` (replace "a validated shell arrives in phase 01"), `tools/README.md` (the `tools/stack` scripts), `data/README.md` (`data/fixtures/` and that it is regenerated, never committed).
+- [x] `README.md` status: replace "design phase … nothing described below is implemented yet" with what runs now, and update the folder map for the `apps/` and `infra/` folders that exist.
+- [x] [ADR-0012](../adr/0012-nextjs-static-report-with-fumadocs.md): its status line says the build "is still to be proven in phase 01". Record the proof, or, if the fallback was used, write the new ADR the ADR asks for. Changing a status note is not changing the decision; tell the owner either way.
+- [x] Read this plan once against the code, since the code wins: fold the "As built" notes that contradict the plan text (for example `context.run_id` against `context.run.run_id`) into the text, and refresh the "Checked on" dates and the versions of the table that changed.
 
 **Fresh clone.**
 
-- [ ] Push the branch, stop the first stack (`make down`; the ports would collide), and clone the branch into a new folder with a different name, so that Compose uses another project name. Follow `CONTRIBUTING.md` from the first line and nothing else, to a green `make test`.
+- [ ] Push the branch, remove the first stack with `make clean`, and clone the branch into a new folder. `compose.yaml` fixes `name: mercury`, so a clone in another folder does **not** get another project name: it shares the containers and the volumes of the first clone. `make down` would leave the old volumes for the new clone to reuse, and the run would not start from empty stores as a new contributor's does. Follow `CONTRIBUTING.md` from the first line and nothing else, to a green `make test`.
 - [ ] Record every point where you needed something the document does not say. Each is a defect of `CONTRIBUTING.md`, to fix and then repeat from that point. Record the time to green and the final summary line of `make test`.
 
 **Acceptance block.** Run the block of the spec, in order, on the main clone. Record, for each line, the exit status, the summary line and the duration.
 
-- [ ] `make clean && make bootstrap` destroys the development volumes. That is expected here; say so in the evidence.
-- [ ] Both `make materialize` runs and the one after `make down && make up`: record, per partition, the row count in Parquet, Postgres and ClickHouse, and the number of `dataset_runs` rows. The counts do not move between runs; the `dataset_runs` rows grow by one per partition and run. Write down the commands you used to read them (`docker compose exec` with `psql` and `clickhouse-client`, or the output of `materialize.py` if it prints them), so the reviewer can repeat them.
-- [ ] `make bootstrap` the second time prints no change and leaves `.env` as it was (`diff` against a copy taken before).
-- [ ] `make help` lists every target the spec names, each with its comment, and the hooks installed by `make install-hooks` run Ruff and Pyright on a staged Python file.
+- [x] `make clean && make bootstrap` destroys the development volumes. That is expected here; say so in the evidence.
+- [x] Both `make materialize` runs and the one after `make down && make up`: record, per partition, the row count in Parquet, Postgres and ClickHouse, and the number of `dataset_runs` rows. The counts do not move between runs; the `dataset_runs` rows grow by one per partition and run. Write down the commands you used to read them (`docker compose exec` with `psql` and `clickhouse-client`, or the output of `materialize.py` if it prints them), so the reviewer can repeat them.
+- [ ] `make bootstrap` the second time prints no change and leaves `.env` as it was (`diff` against a copy taken before). _Open, for the owner:_ `.env`, the bucket, the migrations and the DDL do not change, but every `make up`, and so every `make bootstrap`, recreates the `postgres` container (twice) and the three Dagster containers, also with nothing changed. See the evidence.
+- [x] `make help` lists every target the spec names, each with its comment, and the hooks installed by `make install-hooks` run Ruff and Pyright on a staged Python file. _A race found doing it, for the owner:_ see the evidence.
 
 **Queue and kill checks.**
 
-- [ ] Task 8 recorded three checks on the running stack: one partition launched twice, `dbt_build_job` launched twice, and `dagster-code` killed mid-run. Repeat all three **if** `git diff --stat <commit of task 8> HEAD -- apps/pipelines infra/docker tools/stack/materialize.py` is not empty. If it is empty, the evidence of task 8 describes the final code: cite that commit and the section, and skip the repeat.
-- [ ] If repeated: put the temporary sleep back as task 8 did, record the same states with UTC times, remove the sleep, rebuild the three Dagster services and confirm with `git diff` that the sleep is gone. The kill check takes about six minutes.
+- [x] Task 8 recorded three checks on the running stack: one partition launched twice, `dbt_build_job` launched twice, and `dagster-code` killed mid-run. Repeat all three **if** `git diff --stat <commit of task 8> HEAD -- apps/pipelines infra/docker tools/stack/materialize.py` is not empty. If it is empty, the evidence of task 8 describes the final code: cite that commit and the section, and skip the repeat.
+- [x] If repeated (not repeated: the diff is empty): put the temporary sleep back as task 8 did, record the same states with UTC times, remove the sleep, rebuild the three Dagster services and confirm with `git diff` that the sleep is gone. The kill check takes about six minutes.
 
 **Audit against the spec's Rules**, with the commands:
 
-- [ ] `grep -rn ':latest' infra apps tools --include='*.yaml' --include='Dockerfile'` finds nothing; no published port in `compose.yaml` lacks `127.0.0.1`; `grep -rn 'tools.spikes\|tools/spikes' apps` finds no import; no credential has a fallback value (`${VAR:-...}` on a credential in `compose.yaml`); `make scan-secrets` and `make docs-check` pass; the fixture under `data/fixtures/` and the files `git status` shows hold only synthetic rows.
+- [x] `grep -rn ':latest' infra apps tools --include='*.yaml' --include='Dockerfile'` finds nothing; no published port in `compose.yaml` lacks `127.0.0.1`; `grep -rn 'tools.spikes\|tools/spikes' apps` finds no import; no credential has a fallback value (`${VAR:-...}` on a credential in `compose.yaml`); `make scan-secrets` and `make docs-check` pass; the fixture under `data/fixtures/` and the files `git status` shows hold only synthetic rows.
+
+### Evidence, recorded 2026-12-09
+
+On the main clone (macOS arm64, Docker Desktop with Compose v2.35.1 and the containerd image store), branch `phase/01-walking-skeleton` at `97258ee` plus the task 10 changes, which were committed as `ea646c4` while the block ran. Every time is UTC, on 2026-12-09.
+
+**Acceptance block**, run in the order of the spec. `make clean && make bootstrap` (line 09) destroyed the development volumes, which is expected: the stores were empty after it.
+
+| #   | Command                        | Exit | Duration | Start–end (UTC)   | Summary line                                         |
+| --- | ------------------------------ | ---- | -------- | ----------------- | ---------------------------------------------------- |
+| 01  | `make bootstrap`               | 0    | 129.5 s  | 23:22:29–23:24:38 | `✅ Applied migrations` (images rebuilt)             |
+| 02  | `make bootstrap`               | 0    | 52.3 s   | 23:24:38–23:25:31 | `✅ Applied migrations`; `diff` of `.env`: no change |
+| 03  | `make lint typecheck`          | 0    | 3.3 s    | 23:25:31–23:25:34 | `0 errors, 0 warnings, 0 informations`               |
+| 04  | `make test`                    | 0    | 26.5 s   | 23:25:34–23:26:00 | `48 passed, 3 warnings in 23.50s`                    |
+| 05  | `make materialize`             | 0    | 31.7 s   | 23:26:02–23:26:33 | `INFO Materialization complete`                      |
+| 06  | `make materialize`             | 0    | 46.7 s   | 23:26:34–23:27:21 | `INFO Materialization complete`                      |
+| 07  | `make down && make up`         | 0    | 46.4 s   | 23:27:22–23:28:09 | `Container mercury-dagster-webserver-1 Healthy`      |
+| 08  | `make materialize`             | 0    | 36.7 s   | 23:28:10–23:28:47 | `INFO Materialization complete`                      |
+| 09  | `make clean && make bootstrap` | 0    | 48.5 s   | 23:28:48–23:29:36 | `✅ Applied migrations`                              |
+| 10  | `make report-build`            | 0    | 5.3 s    | 23:29:37–23:29:42 | `INFO - All report checks passed`                    |
+| 11  | `make tf-validate`             | 0    | 3.0 s    | 23:29:42–23:29:45 | `Success! The configuration is valid.`               |
+| 12  | `make docs-check`              | 0    | 0.9 s    | 23:29:45–23:29:46 | `All matched files use Prettier code style!`         |
+| 13  | `make scan-secrets`            | 0    | 0.6 s    | 23:29:46–23:29:47 | `no leaks found`                                     |
+
+**Counts per partition**, read after each line. The volumes held the runs of earlier tasks, so `dataset_runs` starts at 9.
+
+| After                   | Parquet 2000 / 2001 | Postgres 2000 / 2001 | ClickHouse 2000 / 2001 | `dataset_runs` 2000 / 2001 |
+| ----------------------- | ------------------- | -------------------- | ---------------------- | -------------------------- |
+| 04 `make test`          | 10 / 10             | 10 / 10              | 10 / 10                | 9 / 9                      |
+| 05 `make materialize`   | 10 / 10             | 10 / 10              | 10 / 10                | 10 / 10                    |
+| 06 `make materialize`   | 10 / 10             | 10 / 10              | 10 / 10                | 11 / 11                    |
+| 07 `make down && up`    | 10 / 10             | 10 / 10              | 10 / 10                | 11 / 11                    |
+| 08 `make materialize`   | 10 / 10             | 10 / 10              | 10 / 10                | 12 / 12                    |
+| 09 `clean && bootstrap` | no object           | no row               | no row                 | no row                     |
+
+The store counts do not move; `dataset_runs` grows by one row per partition and run, and `down` and `up` keep the data. The counts were read from the repository root with:
+
+```bash
+export PIPELINES_IMAGE_TAG=$(git describe --always --dirty)
+C="docker compose --env-file .env -f infra/docker/compose.yaml"
+$C exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tA -c "SELECT partition_key, count(*) FROM synthetic_round_trip GROUP BY 1 ORDER BY 1"'
+$C exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tA -c "SELECT partition_key, count(*) FROM dataset_runs GROUP BY 1 ORDER BY 1"'
+$C exec -T clickhouse sh -c 'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --database "$CLICKHOUSE_DB" -q "SELECT partition_key, count() FROM synthetic_round_trip GROUP BY partition_key ORDER BY partition_key"'
+uv run --env-file .env python -c '
+import io, os, boto3, pyarrow.parquet as pq
+s3 = boto3.client("s3", endpoint_url=os.environ["S3_ENDPOINT_URL"], aws_access_key_id=os.environ["S3_ACCESS_KEY_ID"], aws_secret_access_key=os.environ["S3_SECRET_ACCESS_KEY"], region_name="us-east-1")
+for k in ("2000", "2001"):
+    body = s3.get_object(Bucket=os.environ["S3_BUCKET"], Key=f"synthetic/round_trip/partition={k}/data.parquet")["Body"].read()
+    print(k, pq.read_table(io.BytesIO(body)).num_rows)'
+```
+
+**`make help` and the hooks.** `make help` lists the 13 targets the spec names, each with its comment. A Python file staged with an unused import, bad formatting and a type error, then `lefthook run pre-commit`: `ruff-check` fixed the import, `ruff-format` reported `1 file reformatted`, and `pyright` failed the hook with `reportAssignmentType`. The file was then unstaged and deleted.
+
+**Findings.** The first was fixed in this task at the owner's request; the other three are open, for the owner.
+
+1. **Fixed: the `report` CI job had no `.env`, and `make report-build` needed one.** The target ran the two scripts through `$(PYTHON)`, which is `uv run --env-file .env`, and uv exits with `No environment file found` when the file is missing (checked with uv 0.13.12). The job copies no `.env.example`, so it would have failed before the build, against task 9's "needs neither the stack nor `.env`". The target now runs them with `$(UV) python`. Verified with `.env` moved away and `env -i PATH="$PATH" HOME="$HOME" make report-build`: `All report checks passed`; `.env` restored and unchanged.
+2. **Every `make up` recreates containers with nothing changed.** Two `make up` in a row on a healthy stack each printed `Recreate` for `mercury-postgres-1` twice (once per `up` step) and for the three Dagster containers. The volumes are kept and no data changes, but the second `make bootstrap` is not free of changes as the spec wants: it restarts the stores. Likely the containerd image store of Docker Desktop with `up --build`; not confirmed on the Linux runner.
+3. **The Ruff hooks race.** `pre-commit` has `parallel: true`, and `ruff-check --fix` and `ruff-format` both rewrite the same staged files. In the hook run above the file ended up **unformatted**: the check's fix was written after the format and overwrote it. A commit can therefore carry unformatted Python, which the `lint` CI job then rejects. Running both in one command (`ruff check --fix` then `ruff format`), or ordering them, removes the race.
+4. **Pulls of `mercury_pipelines`.** After a tag change, `make up` prints `pull access denied for mercury_pipelines` for `dagster-daemon` and `dagster-webserver`, which name the image without a `build`; Compose then builds it through `dagster-code` and goes on. Noise only; `pull_policy: build` or `never` on the two services silences it.
+
+**Queue and kill checks** were not repeated: `git diff --stat 2a5f053 HEAD -- apps/pipelines infra/docker tools/stack/materialize.py` is empty, so the evidence of task 8 (commit `2a5f053`, section "Evidence, recorded 2026-12-09 on the running stack") describes the final code.
+
+**Audit against the Rules:** `grep -rn ':latest'` finds nothing; the five published ports in `compose.yaml` all bind `127.0.0.1`; `grep -rn 'tools.spikes\|tools/spikes' apps` finds nothing; no `${VAR:-...}` in `compose.yaml`, and every credential uses `${VAR:?}`; `make scan-secrets` and `make docs-check` pass (lines 12 and 13); `data/fixtures/` holds the five synthetic rows of `write_report_fixture.py` and is ignored by git, and `git status` lists only documentation.
 
 **Pull request.**
 

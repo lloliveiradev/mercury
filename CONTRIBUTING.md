@@ -2,41 +2,97 @@
 
 Mercury is a Python and TypeScript monorepo for a data platform: `apps/` holds the deployable pieces (pipelines, and the web app that publishes the report) and `libs/` holds the shared libraries. The task runner is Make. Day-to-day rules for people and coding agents live in [`AGENTS.md`](AGENTS.md). This guide is the contributor path: setup, branches, commits, pull requests and how to check your work.
 
-The project is in its design phase: the repository holds documentation and tooling, and the code arrives phase by phase ([`docs/specs/README.md`](docs/specs/README.md)).
+The code arrives phase by phase ([`docs/specs/README.md`](docs/specs/README.md)). Today the repository runs the phase 01 walking skeleton: a local stack, a synthetic pipeline through every store, a static report shell and a Terraform shell. No real data is involved.
 
 ## Prerequisites
 
-Pinned versions are in [`docs/plans/2026-11-28-phase-01-walking-skeleton.md`](docs/plans/2026-11-28-phase-01-walking-skeleton.md).
+Pinned versions are in [`docs/plans/2026-11-28-phase-01-walking-skeleton.md`](docs/plans/2026-11-28-phase-01-walking-skeleton.md). A version file at the repository root is the single source wherever one exists; tools and CI read it.
 
 **Python (3.13)**
 
-- [uv](https://docs.astral.sh/uv/) (0.13.x)
-- Python **3.13** — `uv python install` reads `.python-version` at the repository root
+- [uv](https://docs.astral.sh/uv/) **0.13.x**
+- Python **3.13**: `uv python install` reads `.python-version`
 
 **Node (26)**
 
-- Node.js **26** — `.node-version` at the repository root
-- [pnpm](https://pnpm.io/) **12.25.x** — `package.json` declares `packageManager`; use Corepack or install pnpm directly
+- Node.js **26**: `.node-version`
+- [pnpm](https://pnpm.io/) **12.25.x**: `package.json` declares `packageManager`. Node 25 and later do not ship Corepack, so install pnpm directly from its instructions.
+
+**Local stack**
+
+- [Docker](https://docs.docker.com/get-started/get-docker/) with **Compose v2**. `make up` uses `docker compose up --wait`, which needs Compose v2.
+- Free host ports for the stack, listed in `.env.example` (see [Setup](#setup)).
+
+**Terraform**
+
+- [Terraform](https://developer.hashicorp.com/terraform/install) **1.17.2**: `.terraform-version` is the single source of the version. `infra/terraform/terraform.tf` repeats it in `required_version`, and CI installs the version the file names, so a different binary fails `make tf-validate`. Version managers such as `tenv` read the file.
 
 **Hooks and secrets**
 
-- [lefthook](https://github.com/evilmartians/lefthook) **2.2.x**
-- [gitleaks](https://github.com/gitleaks/gitleaks) **8.30.1** — pre-commit scans staged changes; `make scan-secrets` scans the tree and git history (same check as CI)
+- [lefthook](https://github.com/evilmartians/lefthook) **2.2.x**: `make bootstrap` stops without it.
+- [gitleaks](https://github.com/gitleaks/gitleaks) **8.30.1**: the pre-commit hook scans staged changes, and `make scan-secrets` scans the tree and the git history (the same check as CI).
 
-On macOS, Homebrew is convenient: `brew install lefthook gitleaks`. Install `uv` and `pnpm` from their vendors’ instructions if you do not already have them.
-
-**Later in phase 01:** Docker with Compose, Terraform. Those steps are added when the local stack lands.
+On macOS, Homebrew is convenient: `brew install lefthook gitleaks`. Install `uv`, `pnpm`, Docker and Terraform from their vendors' instructions if you do not already have them.
 
 ## Setup
 
+From a fresh clone to a green test run:
+
 ```bash
-uv sync --all-packages
-pnpm install
-make install-hooks
-make help
+make bootstrap       # .env, dependencies, hooks, images, stack, bucket, migrations
+make materialize     # every partition, then the dbt model, through the running Dagster
+make test            # unit and integration tests
+make report-build    # static report export and its check
+make tf-validate     # Terraform fmt, init and validate, without credentials
 ```
 
-Run `uv sync` again after changing Python dependencies. The `tools/spikes` folder remains its own uv project; run `uv sync` there only when working inside a spike.
+**What `make bootstrap` does.** It copies `.env.example` to `.env` when `.env` is missing and never overwrites it. It then checks that `.env` has every variable of `.env.example` and stops naming the first one missing, which happens when a later change adds a variable: copy the new line from `.env.example`. Then it runs `uv sync --all-packages` and `pnpm install --frozen-lockfile`, installs the git hooks, builds the images and starts the stack (`make up` returns when every health check passes), creates the bucket and applies the Postgres migrations and the ClickHouse DDL. Running it again changes nothing.
+
+**Ports.** The stack publishes its ports on `127.0.0.1` only, with the values in `.env`:
+
+| Variable                 | Default | Service              |
+| ------------------------ | ------- | -------------------- |
+| `POSTGRES_PORT`          | 25432   | PostgreSQL           |
+| `CLICKHOUSE_PORT`        | 38123   | ClickHouse HTTP      |
+| `S3_PORT`                | 28333   | SeaweedFS S3 API     |
+| `S3_FILER_PORT`          | 28888   | SeaweedFS filer UI   |
+| `DAGSTER_WEBSERVER_PORT` | 23000   | Dagster UI (GraphQL) |
+
+If one is taken on your machine, `make up` fails with a bind error. Change the value in `.env`, never in `.env.example`; when you change `S3_PORT`, change the port in `S3_ENDPOINT_URL` too. Then run `make up` again. The compose file fixes the project name, `mercury`, so two clones of the repository share the same containers and volumes: run one stack at a time.
+
+**Tests and the stack.** `make test` and `make test-integration` need the stack up (`make up`, or `make bootstrap` the first time). Integration tests create their own databases (`<POSTGRES_DB>_test`, `<CLICKHOUSE_DB>_test`) and their own bucket, and never touch the development data. `make test-unit` needs no service; it reads `.env` only for `dbt parse`.
+
+The Dagster UI is at `http://localhost:23000` (or your `DAGSTER_WEBSERVER_PORT`). `make down` stops the stack and keeps the data; `make clean` removes the volumes, so the next `make bootstrap` starts from empty stores.
+
+Run `uv sync --all-packages` again after changing Python dependencies. The `tools/spikes` folder remains its own uv project; run `uv sync` there only when working inside a spike.
+
+### Make targets
+
+`make help` prints the same list.
+
+| Target             | What it does                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------ |
+| `help`             | Show the targets                                                                           |
+| `bootstrap`        | First-time local setup: `.env`, dependencies, hooks, stack, bucket, migrations             |
+| `install-hooks`    | Install the git hooks (lefthook)                                                           |
+| `uninstall-hooks`  | Remove the git hooks                                                                       |
+| `scan-secrets`     | Scan the tree and the history for secrets (gitleaks)                                       |
+| `docs-check`       | Check Markdown, YAML and JSON formatting (Prettier)                                        |
+| `docs-fmt`         | Format Markdown, YAML and JSON (Prettier)                                                  |
+| `lint`             | Ruff check and format check                                                                |
+| `typecheck`        | Pyright                                                                                    |
+| `validate`         | `lint`, `typecheck`, `test-unit`, `docs-check` and `scan-secrets`                          |
+| `test-unit`        | Unit tests; no service needed                                                              |
+| `test-integration` | Integration tests; needs the stack                                                         |
+| `test`             | All tests; needs the stack                                                                 |
+| `up`               | Start the stack and wait until every service is healthy                                    |
+| `down`             | Stop the stack, keeping the volumes                                                        |
+| `restart`          | `down`, then `up`                                                                          |
+| `clean`            | Stop the stack and remove its volumes                                                      |
+| `migrate`          | Apply the Postgres migrations and the ClickHouse DDL                                       |
+| `materialize`      | Run every partition, then the dbt model, through the running Dagster; fails if a run fails |
+| `report-build`     | Write the report fixture, build the static export and check it                             |
+| `tf-validate`      | Terraform `fmt -check`, `init` with the committed lock file, and `validate`                |
 
 ## Branch naming
 
@@ -65,13 +121,14 @@ Open the pull request against `main` with the template in [`.github/PULL_REQUEST
 
 ## Verify before you finish
 
-Same targets as CI uses for hygiene and the pinned Python toolchain:
+CI runs the same make targets. Run what applies to what you changed:
 
 ```bash
-make lint typecheck test-unit docs-check scan-secrets
+make validate        # lint, typecheck, test-unit, docs-check, scan-secrets
+make test            # with the stack up
+make report-build    # when you touched apps/web or the report fixture
+make tf-validate     # when you touched infra/terraform
 ```
-
-Integration tests, the local stack and pipeline targets are added by later tasks in phase 01 and beyond.
 
 ## Conduct and security
 
