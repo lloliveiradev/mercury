@@ -1,19 +1,19 @@
 # Roadmap
 
-Status as of 2026-11-28: phase 00 closed, with its results in [`design/source-findings.md`](design/source-findings.md). The report tool changed after it ([ADR-0012](adr/0012-nextjs-static-report-with-fumadocs.md)). No product code yet. The detail of each phase is in [`specs/`](specs/README.md).
+Status as of 2026-12-09: phase 00 closed, with its results in [`design/source-findings.md`](design/source-findings.md). Phase 01 closed: the local stack, a synthetic pipeline through every store, the report shell and the Terraform shell run locally and in CI, on synthetic data only. The phase 02 spec is a draft. The detail of each phase is in [`specs/`](specs/README.md).
 
 ## Now
 
-| Phase | Name                              | State       |
-| ----- | --------------------------------- | ----------- |
-| 00    | Source spike and assumption check | done        |
-| 01    | Walking skeleton                  | ready, next |
+| Phase | Name                              | State      |
+| ----- | --------------------------------- | ---------- |
+| 00    | Source spike and assumption check | done       |
+| 01    | Walking skeleton                  | done       |
+| 02    | Spine: IBGE dimensions            | spec draft |
 
 ## Then, in order
 
 | Phase | Name                                  | Outcome                                                                         |
 | ----- | ------------------------------------- | ------------------------------------------------------------------------------- |
-| 02    | Spine: IBGE dimensions                | Municipality and time dimensions in Postgres/PostGIS                            |
 | 03    | INMET ingestion                       | Raw and staging for weather, with contracts                                     |
 | 04    | PRF ingestion                         | Raw and staging for accidents, with contracts                                   |
 | 05    | Conformance and quality gates         | Station-to-municipality mapping, hourly alignment, quality checks               |
