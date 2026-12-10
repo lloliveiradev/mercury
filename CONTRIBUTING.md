@@ -6,7 +6,7 @@ The code arrives phase by phase ([`docs/specs/README.md`](docs/specs/README.md))
 
 ## Prerequisites
 
-Pinned versions are in [`docs/plans/2026-11-28-phase-01-walking-skeleton.md`](docs/plans/2026-11-28-phase-01-walking-skeleton.md). A version file at the repository root is the single source wherever one exists; tools and CI read it.
+Pinned versions are in the [phase 01 plan](docs/plans/2026-11-28-phase-01-walking-skeleton/README.md#versions). A version file at the repository root is the single source wherever one exists; tools and CI read it.
 
 **Python (3.13)**
 

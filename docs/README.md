@@ -13,7 +13,7 @@ Mercury is a portfolio data platform: open Brazilian datasets are conformed to o
 | Why a structural decision was made                           | [`adr/`](adr/)                       |
 | The rules for editing the repository, for people and agents  | [`../AGENTS.md`](../AGENTS.md)       |
 
-Implementation plans written before each phase live in `plans/`.
+Implementation plans written before each phase live in [`plans/`](plans/README.md), one folder per phase with one file per task.
 
 ## How the documents relate
 

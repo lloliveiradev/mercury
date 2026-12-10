@@ -1,6 +1,6 @@
 # Phase 01: Walking skeleton
 
-- **Status:** done (2026-12-09, pull request #3). Evidence in the [plan](../plans/2026-11-28-phase-01-walking-skeleton.md#task-11-close-the-phase)
+- **Status:** done (2026-12-09, pull request #3). Evidence in the [plan](../plans/2026-11-28-phase-01-walking-skeleton/task-11-close-the-phase.md)
 - **Depends on:** 00
 - **Briefs and ADRs:** [ADR-0002](../adr/0002-layered-storage.md), [ADR-0004](../adr/0004-python-and-hybrid-transformation.md), [ADR-0005](../adr/0005-dagster-orchestrator.md), [ADR-0007](../adr/0007-monorepo-layout-testing-ci.md), [ADR-0008](../adr/0008-aws-static-publication-and-local-emulator.md), [ADR-0010](../adr/0010-seaweedfs-local-object-store.md), [ADR-0011](../adr/0011-ruff-and-pyright.md), [ADR-0012](../adr/0012-nextjs-static-report-with-fumadocs.md)
 

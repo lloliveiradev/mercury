@@ -1,6 +1,6 @@
 # ADR-0012: Publish the report as a static Next.js export, with Fumadocs for the content
 
-- **Status**: Accepted; the build was proven in phase 01 on 2026-12-09, without the fallback. Fumadocs 16.19.7 on Next.js 16.4.6 exports an MDX page that renders a KaTeX formula and a table read at build time with hyparquet 1.33.2 from a snappy Parquet file written by `pyarrow` with its defaults, every 64-bit integer intact, and the exported files work from a plain static file server. The `report` CI job and `make report-build` hold that proof ([phase 01 plan, task 9](../plans/2026-11-28-phase-01-walking-skeleton.md#task-9-report-shell))
+- **Status**: Accepted; the build was proven in phase 01 on 2026-12-09, without the fallback. Fumadocs 16.19.7 on Next.js 16.4.6 exports an MDX page that renders a KaTeX formula and a table read at build time with hyparquet 1.33.2 from a snappy Parquet file written by `pyarrow` with its defaults, every 64-bit integer intact, and the exported files work from a plain static file server. The `report` CI job and `make report-build` hold that proof ([phase 01 plan, task 9](../plans/2026-11-28-phase-01-walking-skeleton/task-09-report-shell.md))
 - **Date**: 2026-11-28
 - **Deciders**: Leo Oliveira (owner)
 - **Supersedes**: [ADR-0006](0006-evidence-publication-web-app-deferred.md), and the `apps/report` item of the layout in [ADR-0007](0007-monorepo-layout-testing-ci.md)
