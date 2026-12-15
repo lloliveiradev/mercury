@@ -20,39 +20,67 @@ Spec item 2. A file lands exactly as received, under a key that names the source
 # sources/fetch.py
 @dataclass(frozen=True)
 class FetchResult:
-    path: Path                # temporary file, complete and verified
+    path: Path  # temporary file, complete and verified
     sha256: str
     size_bytes: int
     content_type: str
 
-class FetchError(Exception):   # message names the URL, the attempt count and the last status or error
-    ...
 
-def fetch(url: str, dest_dir: Path, *, expected_content_type: str,
-          opener: Callable[..., Any] = urllib.request.urlopen,
-          attempts: int = 3, waits: Sequence[float] = (2.0, 4.0),
-          timeout: float = 60.0, sleep: Callable[[float], None] = time.sleep) -> FetchResult: ...
+# The message names the URL, the attempt count and the last status or error.
+class FetchError(Exception): ...
+
+
+def fetch(
+    url: str,
+    dest_dir: Path,
+    *,
+    expected_content_type: str,
+    opener: Callable[..., Any] = urllib.request.urlopen,
+    attempts: int = 3,
+    waits: Sequence[float] = (2.0, 4.0),
+    timeout: float = 60.0,
+    sleep: Callable[[float], None] = time.sleep,
+) -> FetchResult: ...
+
 
 # sources/raw.py
-def raw_key(manifest: SourceManifest, file: SourceFile, retrieved_on: date, sha256: str) -> str: ...
+def raw_key(
+    manifest: SourceManifest, file: SourceFile, retrieved_on: date, sha256: str
+) -> str:
+    ...
     # "raw/ibge/<source without the 'ibge_' prefix>/<vintage>/<YYYY-MM-DD>-<sha256[:12]>/<file.name>"
+
 
 @dataclass(frozen=True)
 class Landing:
     object_key: str
     sha256: str
     size_bytes: int
-    retrieved_at: datetime    # UTC
-    unchanged: bool           # True: matched the last recorded checksum, nothing written
-    drift: bool               # True: a previous retrieval exists with another checksum
+    retrieved_at: datetime  # UTC
+    unchanged: bool  # True: matched the last recorded checksum, nothing written
+    drift: bool  # True: a previous retrieval exists with another checksum
 
-def land_raw(conn: Connection, s3, bucket: str, manifest: SourceManifest,
-             file: SourceFile, fetched: FetchResult, run_id: str, now: datetime) -> Landing: ...
-def latest_retrieval(conn: Connection, source: str, vintage: str) -> SourceRetrieval | None: ...
+
+def land_raw(
+    conn: Connection,
+    s3,
+    bucket: str,
+    manifest: SourceManifest,
+    file: SourceFile,
+    fetched: FetchResult,
+    run_id: str,
+    now: datetime,
+) -> Landing: ...
+def latest_retrieval(
+    conn: Connection, source: str, vintage: str
+) -> SourceRetrieval | None: ...
+
 
 # resources.py
 class HttpFetcher(ConfigurableResource):
-    def fetch(self, url: str, dest_dir: Path, expected_content_type: str) -> FetchResult: ...
+    def fetch(
+        self, url: str, dest_dir: Path, expected_content_type: str
+    ) -> FetchResult: ...
 ```
 
 Table `source_retrievals`:

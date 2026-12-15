@@ -23,27 +23,41 @@ MESH_SCHEMA: pa.Schema
 # area_km2 float64, is_operational_area bool, geometry binary (WKB)
 # schema metadata: {b"mercury.crs": b"EPSG:4674"}
 
+
 class MeshError(Exception): ...  # wrong CRS, wrong layer, missing field
 
+
 def read_mesh(zip_path: Path, manifest: SourceManifest) -> pa.Table: ...
+
 
 @dataclass(frozen=True)
 class CodeReport:
     only_in_list: list[int]
-    only_in_mesh: list[int]          # excluding the declared operational areas
+    only_in_mesh: list[int]  # excluding the declared operational areas
     operational_areas: list[int]
-    name_differences: list[tuple[int, str, str]]   # (code, list name, mesh name)
+    name_differences: list[tuple[int, str, str]]  # (code, list name, mesh name)
 
     @property
     def codes_match(self) -> bool: ...  # both lists empty
 
+
 def mesh_code_report(localities: pa.Table, mesh: pa.Table) -> CodeReport: ...
 
+
 # tests/fixtures/ibge.py
-def polygon_wkb(*rings: Sequence[tuple[float, float]]) -> bytes: ...       # little-endian WKB Polygon
+def polygon_wkb(
+    *rings: Sequence[tuple[float, float]],
+) -> bytes: ...  # little-endian WKB Polygon
 def multipolygon_wkb(*polygons: Sequence[Sequence[tuple[float, float]]]) -> bytes: ...
-def mesh_zip(dest: Path, features: list[dict], *, crs: str = "EPSG:4674",
-             layer: str = "BR_Municipios_2025", encoding: str = "UTF-8") -> Path: ...
+def mesh_zip(
+    dest: Path,
+    features: list[dict],
+    *,
+    crs: str = "EPSG:4674",
+    layer: str = "BR_Municipios_2025",
+    encoding: str = "UTF-8",
+) -> Path:
+    ...
     # writes a shapefile with pyogrio.write_arrow into a temporary folder, then zips .shp .shx .dbf .prj .cpg
 ```
 

@@ -17,22 +17,24 @@ Spec item 1. One manifest per source, versioned in git, in a format that PRF and
 ```python
 @dataclass(frozen=True)
 class SourceFile:
-    name: str                 # file name as received, e.g. "BR_Municipios_2025.zip"
+    name: str  # file name as received, e.g. "BR_Municipios_2025.zip"
     url: str
-    content_type: str         # expected Content-Type, e.g. "application/zip"
+    content_type: str  # expected Content-Type, e.g. "application/zip"
+
 
 @dataclass(frozen=True)
 class Retrieval:
     retrieved_on: date
     file: str
-    sha256: str               # 64 lowercase hex characters
+    sha256: str  # 64 lowercase hex characters
     size_bytes: int
+
 
 @dataclass(frozen=True)
 class SourceManifest:
-    source: str               # "ibge_localities" | "ibge_municipal_mesh"; equals the file stem
+    source: str  # "ibge_localities" | "ibge_municipal_mesh"; equals the file stem
     publisher: str
-    vintage: str              # "current" for the list, "2025" for the mesh
+    vintage: str  # "current" for the list, "2025" for the mesh
     files: tuple[SourceFile, ...]
     terms_url: str
     terms_summary: str
@@ -40,7 +42,9 @@ class SourceManifest:
     retrievals: tuple[Retrieval, ...]
     extra: Mapping[str, Any]  # source-specific keys: crs, encoding, operational_areas
 
+
 class ManifestError(Exception): ...
+
 
 def load_manifest(source: str) -> SourceManifest: ...
 def parse_manifest(text: str, source: str) -> SourceManifest: ...

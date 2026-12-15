@@ -30,23 +30,32 @@ Indexes: GiST on `dim_municipality.boundary`; B-tree on `dim_municipality.state_
 # db/models.py
 class Geometry(UserDefinedType):
     cache_ok = True
+
     def __init__(self, geometry_type: str, srid: int) -> None: ...
-    def get_col_spec(self, **kw) -> str: ...   # "geometry(MultiPolygon,4674)"
+    def get_col_spec(self, **kw) -> str: ...  # "geometry(MultiPolygon,4674)"
+
 
 # spine/dimensions.py
-TIME_START: datetime   # 2021-12-31T00:00:00+00:00
-TIME_END: datetime     # 2026-01-01T23:00:00+00:00, inclusive
+TIME_START: datetime  # 2021-12-31T00:00:00+00:00
+TIME_END: datetime  # 2026-01-01T23:00:00+00:00, inclusive
 EXPECTED_HOURS = 35_112
+
 
 class DimensionValidationError(Exception):
     codes: list[int]
-    rule: str          # "boundary_invalid" | "boundary_empty" | "wrong_srid" | "point_outside"
+    rule: str  # "boundary_invalid" | "boundary_empty" | "wrong_srid" | "point_outside"
+
 
 def build_state_dimension(conn: Connection, localities: pa.Table) -> int: ...
-def build_municipality_dimension(conn: Connection, localities: pa.Table, mesh: pa.Table,
-                                 mesh_vintage: int) -> int: ...
-def build_time_dimension(conn: Connection, start: datetime = TIME_START, end: datetime = TIME_END) -> int: ...
+def build_municipality_dimension(
+    conn: Connection, localities: pa.Table, mesh: pa.Table, mesh_vintage: int
+) -> int: ...
+def build_time_dimension(
+    conn: Connection, start: datetime = TIME_START, end: datetime = TIME_END
+) -> int:
+    ...
     # every function returns the row count; the caller owns the transaction and commits
+
 
 # spine/checks.py: each returns (passed, metadata)
 def boundaries_valid(conn: Connection) -> tuple[bool, dict]: ...

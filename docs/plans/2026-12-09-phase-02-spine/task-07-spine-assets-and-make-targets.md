@@ -39,8 +39,12 @@ Jobs, both with the tag `dagster/max_runtime: "1800"`:
 ```python
 # tools/stack/dagster_runs.py: moved from materialize.py, behaviour unchanged
 def client() -> DagsterGraphQLClient: ...
-def submit_and_wait(client: DagsterGraphQLClient, job_name: str, tags: dict[str, str] | None = None,
-                    timeout_seconds: float = ...) -> str: ...   # returns the run id; raises RunFailed
+def submit_and_wait(
+    client: DagsterGraphQLClient,
+    job_name: str,
+    tags: dict[str, str] | None = None,
+    timeout_seconds: float = ...,
+) -> str: ...  # returns the run id; raises RunFailed
 ```
 
 `make spine` runs `python -m tools.stack.spine`, and `make spine-rebuild` runs `python -m tools.stack.spine --rebuild`. Each fails, with a non-zero exit, when the run fails.

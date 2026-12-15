@@ -23,25 +23,39 @@ LOCALITIES_SCHEMA: pa.Schema
 # immediate_region_code int32 (nullable), immediate_region_name string (nullable),
 # intermediate_region_code int32 (nullable), intermediate_region_name string (nullable)
 
+
 @dataclass(frozen=True)
 class Violation:
     municipality_code: int | None
-    rule: str                 # "code_has_seven_digits" | "code_unique" | "name_not_empty"
-                              # | "state_present" | "region_present" | "state_matches_prefix"
+    rule: str  # "code_has_seven_digits" | "code_unique" | "name_not_empty"
+    # | "state_present" | "region_present" | "state_matches_prefix"
     detail: str
+
 
 def parse_localities(raw: bytes) -> pa.Table: ...
 def localities_violations(table: pa.Table) -> list[Violation]: ...
 
+
 # spine/staging.py
-def staging_key(source: str, vintage: str, raw_sha256: str) -> str: ...
+def staging_key(source: str, vintage: str, raw_sha256: str) -> str:
+    ...
     # "staging/ibge/<source without 'ibge_'>/<vintage>/<raw_sha256[:12]>.parquet"
+
+
 def write_parquet(s3, bucket: str, key: str, table: pa.Table) -> None: ...
 def read_parquet(s3, bucket: str, key: str) -> pa.Table: ...
 
+
 # tests/fixtures/ibge.py
-def municipality(code: int, name: str, *, state: tuple[int, str, str] = ..., region: tuple[int, str, str] = ...,
-                 micro: bool = True, immediate: bool = True) -> dict: ...
+def municipality(
+    code: int,
+    name: str,
+    *,
+    state: tuple[int, str, str] = ...,
+    region: tuple[int, str, str] = ...,
+    micro: bool = True,
+    immediate: bool = True,
+) -> dict: ...
 def localities_json(rows: list[dict]) -> bytes: ...
 ```
 
