@@ -9,6 +9,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # ready_for_review is not in the default types: without it, taking a draft out of draft
+    # would not start the integration job.
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -18,6 +22,37 @@ permissions:
   contents: read
 
 jobs:
+  # The integration job builds images and runs the stack: about 8 minutes, most of the CI.
+  # It runs on pushes to main and on manual runs. On a pull request it is skipped while the
+  # PR is a draft, and when the whole PR changes only documentation.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      integration: ${{ steps.decide.outputs.integration }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo "integration=true" >> "$GITHUB_OUTPUT"; echo "not a pull request: run"; exit 0
+          fi
+          if [ "$DRAFT" = true ]; then
+            echo "integration=false" >> "$GITHUB_OUTPUT"; echo "draft pull request: skip"; exit 0
+          fi
+          # The whole pull request against its base, not only the last push.
+          code=$(git diff --name-only "$BASE" "$GITHUB_SHA" | grep -v -E '^docs/|\.md$' || true)
+          if [ -z "$code" ]; then
+            echo "integration=false" >> "$GITHUB_OUTPUT"; echo "only documentation changed: skip"
+          else
+            echo "integration=true" >> "$GITHUB_OUTPUT"; echo "files that need the integration job:"; echo "$code"
+          fi
+
   format:
     runs-on: ubuntu-latest
     steps:
@@ -79,6 +114,8 @@ jobs:
       - run: make test-unit
 
   integration:
+    needs: changes
+    if: needs.changes.outputs.integration == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1

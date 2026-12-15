@@ -130,6 +130,8 @@ make report-build    # when you touched apps/web or the report fixture
 make tf-validate     # when you touched infra/terraform
 ```
 
+The `integration` job builds the images and runs the stack, which takes about 8 minutes, so it does not run on every push. On a pull request it is skipped while the PR is a draft and when the whole PR changes only `docs/` or Markdown files. It runs when the PR leaves draft, on every push to a ready PR that changes anything else, on `main`, and by hand from the Actions tab (`workflow_dispatch`). Run `make test` locally before you mark a PR ready.
+
 ## Conduct and security
 
 Everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately, as [`SECURITY.md`](SECURITY.md) describes.
