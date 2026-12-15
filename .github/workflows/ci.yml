@@ -80,9 +80,6 @@ jobs:
 
   integration:
     runs-on: ubuntu-latest
-    env:
-      PIPELINES_IMAGE_TAG: ${{ github.sha }}
-      BUILDX_NO_DEFAULT_ATTESTATIONS: '1'
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.4.0
@@ -92,14 +89,6 @@ jobs:
         with:
           node-version-file: '.node-version'
       - uses: pnpm/action-setup@v6.1.1
-      - uses: docker/setup-buildx-action@v4.4.1
-      - uses: docker/bake-action@v7.5.0
-        with:
-          files: infra/docker/docker-bake.hcl
-          load: true
-          set: |
-            *.cache-from=type=gha
-            *.cache-to=type=gha,mode=max
       - run: cp .env.example .env
       - run: uv python install
       - run: uv sync --all-packages --frozen
