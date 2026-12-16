@@ -169,7 +169,7 @@ Failure modes the spec implies and its tests would miss. Each has a test in the 
 | ---- | ------------------------------------------------------------------------- | -------------------------------------------------------------------- | --------------- |
 | 00   | [Terms, facts and the reader ADR](task-00-terms-facts-and-reader-adr.md)  | `docs(adr): choose pyogrio to read the municipal mesh`               | done            |
 | 01   | [CI image cache](task-01-ci-image-cache.md)                               | `ci: reuse image layers between integration runs`                    | done (reverted) |
-| 02   | [Source manifests](task-02-source-manifests.md)                           | `feat(pipelines): add the IBGE source manifests`                     | todo            |
+| 02   | [Source manifests](task-02-source-manifests.md)                           | `feat(pipelines): add the IBGE source manifests`                     | done            |
 | 03   | [Raw zone retrieval](task-03-raw-zone-retrieval.md)                       | `feat(pipelines): land IBGE files in the raw zone`                   | todo            |
 | 04   | [Localities staging](task-04-localities-staging.md)                       | `feat(pipelines): stage the IBGE municipality list`                  | todo            |
 | 05   | [Mesh staging](task-05-mesh-staging.md)                                   | `feat(pipelines): stage the 2025 municipal mesh`                     | todo            |

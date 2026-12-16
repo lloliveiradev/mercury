@@ -1,0 +1,13 @@
+source = "ibge_municipal_mesh"
+publisher = "IBGE"
+vintage = "2025"
+files = [
+    { name = "BR_Municipios_2025.zip", url = "https://geoftp.ibge.gov.br/organizacao_do_territorio/malhas_territoriais/malhas_municipais/municipio_2025/Brasil/BR_Municipios_2025.zip", content_type = "application/zip" },
+]
+terms_url = "https://biblioteca.ibge.gov.br/visualizacao/livros/liv102268.pdf"
+terms_summary = "The mesh's README.txt makes use conditional on the 2026 edition of the 'Nota Metodológica of the Malha Municipal'. IBGE publishes the mesh and everything derived from it under a licence compatible with Creative Commons BY 4.0, which allows distributing, remixing and adapting, commercial use included, with credit to the original. The mesh is not an official delimitation, and its boundaries are approximate."
+terms_checked_on = "2026-12-15"
+extra = { crs = "EPSG:4674", encoding = "UTF-8", layer = "BR_Municipios_2025", operational_areas = [
+    4300001,
+    4300002,
+] }
