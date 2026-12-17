@@ -1,6 +1,3 @@
-import threading
-import time
-
 import pyarrow as pa
 from clickhouse_connect.driver.client import Client
 from mercury.skeleton.parquet import PARTITIONS, UnknownPartitionError
@@ -52,30 +49,6 @@ def replace_partition(
 
     try:
         _create_and_clean_stg(client, stg_name)
-        _insert_arrow(client, stg_name, table)
-        _replace_or_drop_partition(client, partition_key, stg_name, table.num_rows)
-    finally:
-        _drop_stg(client, stg_name)
-
-    return table.num_rows
-
-
-def concurr_replace_partition(
-    client: Client,
-    partition_key: str,
-    table: pa.Table,
-    run_id: str,
-    barrier: threading.Barrier,
-    delay: float = 0.0,
-):
-    if partition_key not in PARTITIONS:
-        raise UnknownPartitionError(f"Unknown partition: {partition_key}")
-
-    barrier.wait()
-    stg_name = gen_stg_name(run_id)
-    try:
-        _create_and_clean_stg(client, stg_name)
-        time.sleep(delay)
         _insert_arrow(client, stg_name, table)
         _replace_or_drop_partition(client, partition_key, stg_name, table.num_rows)
     finally:
