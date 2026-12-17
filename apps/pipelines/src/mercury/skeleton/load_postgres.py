@@ -1,23 +1,20 @@
-import threading
-import time
-
 import pyarrow as pa
 from mercury.skeleton.parquet import PARTITIONS, SCHEMA, UnknownPartitionError
 from mercury.sql import load_sql
 from pyarrow import csv
-from sqlalchemy import Connection, Engine, text
+from sqlalchemy import Connection, text
 
 COPY_BATCH_ROWS = 10_000
 
 
-def _lock_partition(conn: Connection, partition_key: str):
+def _lock_partition(conn: Connection, partition_key: str) -> None:
     conn.execute(
         text(load_sql("lock_partition")),
         {"partition_key": partition_key},
     )
 
 
-def _delete_partition(conn: Connection, partition_key: str):
+def _delete_partition(conn: Connection, partition_key: str) -> None:
     conn.execute(
         text(load_sql("delete_partition")),
         {"partition_key": partition_key},
@@ -47,26 +44,6 @@ def replace_partition(conn: Connection, partition_key: str, table: pa.Table) -> 
     _lock_partition(conn, partition_key)
     _delete_partition(conn, partition_key)
     _copy_partition(conn, table)
-
-    return table.num_rows
-
-
-def concurr_replace_partition(
-    engine: Engine,
-    partition_key: str,
-    table: pa.Table,
-    barrier: threading.Barrier,
-    delay: float = 0.0,
-):
-    if partition_key not in PARTITIONS:
-        raise UnknownPartitionError(f"Unknown partition: {partition_key}")
-
-    barrier.wait()
-    with engine.begin() as conn:
-        _lock_partition(conn, partition_key)
-        time.sleep(delay)
-        _delete_partition(conn, partition_key)
-        _copy_partition(conn, table)
 
     return table.num_rows
 
