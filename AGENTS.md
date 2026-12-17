@@ -22,7 +22,7 @@ Everything written to this repository is English: code, identifiers, comments, d
 
 - The brief ([`docs/design/brief.md`](docs/design/brief.md)) is the approved target. It changes only with the owner's approval.
 - Specs live in [`docs/specs/`](docs/specs/README.md), one per phase: they say **what** must be true when the phase ends, not how to split the work.
-- Plans live in `docs/plans/` as `YYYY-MM-DD-phase-NN-slug.md`. A plan includes a pre-mortem: state transitions and re-runs, concurrency, config defaults, side effects before and after commit, and what the phase **removes**.
+- Plans live in `docs/plans/`, one folder per phase, `YYYY-MM-DD-phase-NN-slug/`: a short `README.md` with what every task shares, and one `task-NN-slug.md` per task, in the format of [`docs/plans/README.md`](docs/plans/README.md). The plan's `README.md` includes a pre-mortem: state transitions and re-runs, concurrency, config defaults, side effects before and after commit, and what the phase **removes**.
 - ADRs live in [`docs/adr/`](docs/adr/). An accepted ADR is never edited to change its decision: write a new ADR that supersedes it and link both ways. Fixing typos is fine.
 - Specs and plans are tool-agnostic. Never create tool-specific doc folders.
 - When a document and the code disagree, the code wins and the document is fixed.

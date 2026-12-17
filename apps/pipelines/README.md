@@ -2,7 +2,7 @@
 
 The Python package `mercury`: Dagster assets, loaders, schema management and the dbt project of the Mercury data platform.
 
-Today it holds the phase 01 walking skeleton: a synthetic, partitioned dataset that makes one round trip through every store of the stack. No real data is read or written. See the [phase 01 spec](../../docs/specs/phase-01-walking-skeleton.md) and [plan](../../docs/plans/2026-11-28-phase-01-walking-skeleton.md).
+Today it holds the phase 01 walking skeleton: a synthetic, partitioned dataset that makes one round trip through every store of the stack. No real data is read or written. See the [phase 01 spec](../../docs/specs/phase-01-walking-skeleton.md) and [plan](../../docs/plans/2026-11-28-phase-01-walking-skeleton/README.md).
 
 ## The round trip
 
@@ -23,7 +23,7 @@ Every asset is partitioned by a static key, `2000` or `2001`.
 | `synthetic_load_record`      | Checks that Parquet, Postgres and ClickHouse hold the same row count, then upserts one row into `dataset_runs` per dataset, partition and run.                                                      |
 | `synthetic_partition_counts` | dbt model over the ClickHouse table: one row per partition with its `row_count`, and a `unique` test on `partition_key` that Dagster shows as an asset check.                                       |
 
-Rematerializing a partition replaces exactly that partition in each store and leaves the other untouched. A `dataset_runs` row records that a load succeeded; it does not prove the current state of the stores (see "Side effects" in the plan).
+Rematerializing a partition replaces exactly that partition in each store and leaves the other untouched. A `dataset_runs` row records that a load succeeded; it does not prove the current state of the stores (see "Consistency and idempotency" in [`architecture.md`](../../docs/architecture.md#consistency-and-idempotency)).
 
 Every integer is signed 64-bit: Postgres `BIGINT`, ClickHouse `Int64`, Arrow `int64`.
 

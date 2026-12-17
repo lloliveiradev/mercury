@@ -9,8 +9,8 @@ The overall picture, including the phases without a spec yet, is in [`../roadmap
 | Phase | Spec                                                          | Depends on | Status                      |
 | ----- | ------------------------------------------------------------- | ---------- | --------------------------- |
 | 00    | [Source spike and assumption check](phase-00-source-spike.md) | none       | done                        |
-| 01    | [Walking skeleton](phase-01-walking-skeleton.md)              | 00         | in progress                 |
-| 02    | Spine: IBGE dimensions                                        | 01         | spec written when 01 closes |
+| 01    | [Walking skeleton](phase-01-walking-skeleton.md)              | 00         | done                        |
+| 02    | [Spine: IBGE dimensions](phase-02-spine.md)                   | 01         | spec draft                  |
 | 03    | INMET ingestion                                               | 02         | spec written when 02 closes |
 | 04    | PRF ingestion                                                 | 02         | spec written when 02 closes |
 | 05    | Conformance and quality gates                                 | 03, 04     | spec written when 04 closes |
@@ -24,7 +24,7 @@ Phases 03 and 04 can run in parallel after 02. Later phases get their spec only 
 
 1. **Pick** the lowest-numbered phase whose dependencies are `done`. Set its status to `in progress` in the table above.
 2. **Read** the spec, the brief sections it links, the ADRs it cites and `AGENTS.md`. When the spec and the brief disagree, raise the conflict (step 7).
-3. **Plan.** Write `docs/plans/<YYYY-MM-DD>-phase-<NN>-<slug>.md` with the task list, the files each task touches and the test list. Before coding, add a **pre-mortem** section that answers:
+3. **Plan.** Write the folder `docs/plans/<YYYY-MM-DD>-phase-<NN>-<slug>/` in the format of [`../plans/README.md`](../plans/README.md): a `README.md` with what the tasks share and the task index, and one file per task with the files it touches, its steps, its tests and its verification. Before coding, add to the `README.md` a **pre-mortem** section that answers:
    - which state transitions exist, including repeats (run twice, rerun a partition, change a manifest after a run);
    - what runs concurrently, and what protects it;
    - every config default involved, read from the code and not assumed;

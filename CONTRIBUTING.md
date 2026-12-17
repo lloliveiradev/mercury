@@ -6,7 +6,7 @@ The code arrives phase by phase ([`docs/specs/README.md`](docs/specs/README.md))
 
 ## Prerequisites
 
-Pinned versions are in [`docs/plans/2026-11-28-phase-01-walking-skeleton.md`](docs/plans/2026-11-28-phase-01-walking-skeleton.md). A version file at the repository root is the single source wherever one exists; tools and CI read it.
+Pinned versions are in the [phase 01 plan](docs/plans/2026-11-28-phase-01-walking-skeleton/README.md#versions). A version file at the repository root is the single source wherever one exists; tools and CI read it.
 
 **Python (3.13)**
 
@@ -129,6 +129,8 @@ make test            # with the stack up
 make report-build    # when you touched apps/web or the report fixture
 make tf-validate     # when you touched infra/terraform
 ```
+
+The `integration` job builds the images and runs the stack, which takes about 8 minutes, so it does not run on every push. On a pull request it is skipped while the PR is a draft and when the whole PR changes only `docs/` or Markdown files. It runs when the PR leaves draft, on every push to a ready PR that changes anything else, on `main`, and by hand from the Actions tab (`workflow_dispatch`). Run `make test` locally before you mark a PR ready.
 
 ## Conduct and security
 

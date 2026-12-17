@@ -1,0 +1,10 @@
+source = "ibge_localities"
+publisher = "IBGE"
+vintage = "current"
+files = [
+    { name = "municipalities.json", url = "https://servicodados.ibge.gov.br/api/v1/localidades/municipios", content_type = "application/json" },
+]
+terms_url = "https://servicodados.ibge.gov.br/api/docs/localidades"
+terms_summary = "The localities API documentation page has frequently asked questions and release notes (2017 to 2020), and no terms of use or licence."
+terms_checked_on = "2026-12-15"
+extra = {}
