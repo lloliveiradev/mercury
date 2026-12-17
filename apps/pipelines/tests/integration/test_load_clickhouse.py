@@ -1,14 +1,9 @@
-import threading
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 
-import clickhouse_connect as chn
 import pyarrow as pa
 import pytest
 from clickhouse_connect.driver.client import Client
-from mercury.settings import Settings
 from mercury.skeleton.load_clickhouse import (
-    concurr_replace_partition,
     count_partition,
     gen_stg_name,
     replace_partition,
@@ -24,14 +19,14 @@ def test_replace_twice_keeps_count(ch_client: Client):
     run_id = str(uuid.uuid4())
 
     assert replace_partition(ch_client, partition_key, table, run_id) == 100
-    fst_count = count_partition(ch_client, partition_key)
-    assert fst_count == 100
+    first_count = count_partition(ch_client, partition_key)
+    assert first_count == 100
 
     assert replace_partition(ch_client, partition_key, table, run_id) == 100
-    snd_count = count_partition(ch_client, partition_key)
-    assert snd_count == 100
+    second_count = count_partition(ch_client, partition_key)
+    assert second_count == 100
 
-    assert fst_count == snd_count
+    assert first_count == second_count
 
 
 def test_fewer_rows_leaves_only_new_rows(ch_client: Client):
@@ -69,54 +64,32 @@ def test_unknown_partition_rejected(ch_client: Client):
     assert count_partition(ch_client, "2000") == 50
 
 
-def test_concurrent_loads_keep_one_writer(settings: Settings):
+@pytest.mark.parametrize(("first_rows", "second_rows"), [(1000, 500), (500, 1000)])
+def test_overlapping_loads_share_no_staging_state(
+    ch_client: Client,
+    monkeypatch: pytest.MonkeyPatch,
+    first_rows: int,
+    second_rows: int,
+):
+    """Run a second load between the first one's staging insert and its swap."""
     partition_key = "2001"
-    barrier = threading.Barrier(2)
+    insert_arrow = ch_client.insert_arrow
+    counts_in_between = []
 
-    for _ in range(20):
-        r1 = str(uuid.uuid4())
-        w1 = build_table(partition_key, 1000)
-        c1 = chn.get_client(
-            host=settings.clickhouse.host,
-            port=settings.clickhouse.port,
-            username=settings.clickhouse.user,
-            password=str(settings.clickhouse.password),
-            database=settings.clickhouse.db,
-        )
-        r2 = str(uuid.uuid4())
-        w2 = build_table(partition_key, 500)
-        c2 = chn.get_client(
-            host=settings.clickhouse.host,
-            port=settings.clickhouse.port,
-            username=settings.clickhouse.user,
-            password=str(settings.clickhouse.password),
-            database=settings.clickhouse.db,
-        )
+    def insert_then_overlap(*args, **kwargs):
+        summary = insert_arrow(*args, **kwargs)
+        monkeypatch.setattr(ch_client, "insert_arrow", insert_arrow)
+        table = build_table(partition_key, second_rows)
+        replace_partition(ch_client, partition_key, table, str(uuid.uuid4()))
+        counts_in_between.append(count_partition(ch_client, partition_key))
+        return summary
 
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            f1 = executor.submit(
-                concurr_replace_partition,
-                c1,
-                partition_key,
-                w1,
-                r1,
-                barrier,
-                0.2,
-            )
-            f2 = executor.submit(
-                concurr_replace_partition,
-                c2,
-                partition_key,
-                w2,
-                r2,
-                barrier,
-                0.0,
-            )
-            assert f1.result(timeout=5) == 1000
-            assert f2.result(timeout=5) == 500
+    monkeypatch.setattr(ch_client, "insert_arrow", insert_then_overlap)
+    table = build_table(partition_key, first_rows)
+    replace_partition(ch_client, partition_key, table, str(uuid.uuid4()))
 
-        count = count_partition(c1, partition_key)
-        assert count in (1000, 500)
+    assert counts_in_between == [second_rows]
+    assert count_partition(ch_client, partition_key) == first_rows
 
 
 def test_leftover_staging_table_does_not_block(ch_client: Client):
