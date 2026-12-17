@@ -3,16 +3,28 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pyarrow as pa
 import pytest
+from mercury.skeleton import load_postgres
 from mercury.skeleton.load_postgres import (
     concurr_replace_partition,
     count_partition,
     replace_partition,
 )
 from mercury.skeleton.parquet import UnknownPartitionError, build_table
-from sqlalchemy.engine import Engine
+from sqlalchemy import Connection, Engine, text
 from sqlalchemy.orm import Session
 
 pytestmark = pytest.mark.integration
+
+
+def _rows(conn: Connection, partition_key: str) -> list[tuple[int, int]]:
+    result = conn.execute(
+        text(
+            "SELECT row_id, value FROM synthetic_round_trip "
+            "WHERE partition_key = :partition_key ORDER BY row_id"
+        ),
+        {"partition_key": partition_key},
+    )
+    return [(row.row_id, row.value) for row in result]
 
 
 def test_replace_twice_keeps_count(pg_session: Session):
@@ -73,6 +85,30 @@ def test_unknown_partition_rejected(pg_session: Session):
         replace_partition(conn, unkown, table)
 
     assert count_partition(conn, "2000") == 50
+
+
+def test_columns_are_loaded_by_name(pg_session: Session):
+    conn = pg_session.connection()
+    table = build_table("2000", 3).select(["value", "row_id", "partition_key"])
+
+    replace_partition(conn, "2000", table)
+
+    assert _rows(conn, "2000") == [
+        (0, 2_000_000_000),
+        (1, 2_000_000_001),
+        (2, 2_000_000_002),
+    ]
+
+
+def test_every_row_survives_several_batches(
+    pg_session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    conn = pg_session.connection()
+    monkeypatch.setattr(load_postgres, "COPY_BATCH_ROWS", 7)
+
+    replace_partition(conn, "2000", build_table("2000", 100))
+
+    assert _rows(conn, "2000") == [(i, 2_000_000_000 + i) for i in range(100)]
 
 
 def test_concurrent_loads_keep_one_writer(pg_engine: Engine):
